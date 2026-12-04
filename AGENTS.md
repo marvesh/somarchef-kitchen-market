@@ -28,3 +28,6 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Somarchef app structure
+- Keep public shopping and order requests separate from protected owner tools, and enforce owner access in server/data policies rather than UI visibility alone; this keeps private inventory controls inaccessible to customers.
