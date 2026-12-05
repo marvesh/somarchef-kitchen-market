@@ -3,6 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import type { Database } from "@/integrations/supabase/types";
 import type { OrderStatus, OrderWithItems, Product } from "./store";
+import { canAddProduct } from "./catalog-rules";
 
 function createPublicServerSupabase() {
   const url = process.env["SUPABASE_URL"];
@@ -227,7 +228,14 @@ export const getAdminDashboardData = createServerFn({ method: "GET" })
       })),
     }));
 
-    return { products, orders };
+    const { data: profiles, error: profileError } = await context.supabase.from("profiles").select("id, display_name, phone").order("created_at", { ascending: false });
+    if (profileError) throw new Error(profileError.message);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const customers = await Promise.all((profiles ?? []).map(async profile => {
+      const { data: authData } = await supabaseAdmin.auth.admin.getUserById(profile.id);
+      return { ...profile, email: authData.user?.email ?? "" };
+    }));
+    return { products, orders, customers };
   });
 
 interface UpsertProductInput {
@@ -274,6 +282,9 @@ export const upsertProduct = createServerFn({ method: "POST" })
         .eq("id", data.id);
       if (error) throw new Error(error.message);
     } else {
+      const { count, error: countError } = await context.supabase.from("products").select("id", { count: "exact", head: true });
+      if (countError) throw new Error(countError.message);
+      if (count === null || !canAddProduct(count)) throw new Error("The catalog is limited to 30 products. Remove one before adding another.");
       const { error } = await context.supabase.from("products").insert(payload);
       if (error) throw new Error(error.message);
     }

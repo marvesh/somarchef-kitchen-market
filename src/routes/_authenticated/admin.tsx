@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { LogOut, Plus, Pencil, Trash2, Store } from "lucide-react";
+import { LogOut, Plus, Pencil, Trash2, Store, LayoutDashboard, Package, ClipboardList, Warehouse, Users, ArrowRight } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { formatPrice, LOGO_URL, type OrderStatus, type Product } from "@/lib/store";
@@ -13,8 +13,10 @@ import {
   updateProductStock,
 } from "@/lib/store.functions";
 import { AdminProductForm } from "@/components/AdminProductForm";
+import { Button } from "@/components/ui/button";
+import { MAX_PRODUCTS, canAddProduct } from "@/lib/catalog-rules";
 
-type Tab = "overview" | "products" | "orders" | "inventory";
+type Tab = "overview" | "products" | "orders" | "inventory" | "customers";
 
 export const Route = createFileRoute("/_authenticated/admin")({
   head: () => ({
@@ -159,31 +161,36 @@ function AdminDashboardPage() {
             </button>
           </div>
         </div>
-        <nav className="mx-auto flex max-w-6xl gap-1 overflow-x-auto px-4 sm:px-6">
-          {(["overview", "products", "orders", "inventory"] as Tab[]).map((t) => (
-            <button
+        <nav className="mx-auto flex max-w-6xl gap-1 overflow-x-auto px-4 sm:px-6" aria-label="Dashboard sections">
+          {(["overview", "products", "orders", "inventory", "customers"] as Tab[]).map((t) => {
+            const Icon = { overview: LayoutDashboard, products: Package, orders: ClipboardList, inventory: Warehouse, customers: Users }[t];
+            return <Button
+              variant="ghost"
               key={t}
               type="button"
               onClick={() => setTab(t)}
-              className={`border-b-2 px-4 py-2.5 text-xs font-semibold uppercase tracking-wider transition-colors ${
+              className={`h-12 rounded-none border-b-2 px-4 text-xs font-semibold transition-colors ${
                 tab === t
                   ? "border-primary text-primary"
                   : "border-transparent text-muted-foreground hover:text-foreground"
               }`}
             >
-              {t}
-            </button>
-          ))}
+              <Icon /> <span className="capitalize">{t}</span>
+            </Button>;
+          })}
         </nav>
       </header>
 
       <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
+        {dashboardQuery.isLoading && <p role="status" className="mb-6 text-sm text-muted-foreground">Loading your store…</p>}
+        {dashboardQuery.error && <p role="alert" className="mb-6 text-sm text-destructive">{dashboardQuery.error.message}</p>}
         {tab === "overview" && (
           <div className="space-y-8">
+            <div className="flex flex-wrap items-end justify-between gap-4"><div><p className="text-xs text-primary">YOUR STORE AT A GLANCE</p><h2 className="mt-2 text-4xl">Welcome back, Admin.</h2><p className="mt-2 text-sm text-muted-foreground">{pendingOrders.length} pending requests · {products.length} of {MAX_PRODUCTS} catalog spaces filled</p></div><Button variant="outline" onClick={() => setTab("products")}>Manage products <ArrowRight /></Button></div>
             <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
               <div className="rounded-lg border border-border bg-card p-4">
                 <p className="text-xs text-muted-foreground">Products Listed</p>
-                <p className="mt-1 text-3xl font-semibold text-primary">{products.length}</p>
+                <p className="mt-1 text-3xl font-semibold text-primary">{products.length}<span className="text-base text-muted-foreground"> / {MAX_PRODUCTS}</span></p>
               </div>
               <div className="rounded-lg border border-border bg-card p-4">
                 <p className="text-xs text-muted-foreground">Total Units in Stock</p>
@@ -199,7 +206,7 @@ function AdminDashboardPage() {
               </div>
             </div>
 
-            <div className="rounded-lg border border-border bg-card p-5">
+            <div className="border-t border-border pt-6">
               <h2 className="text-2xl font-semibold">Recent Order Requests</h2>
               {orders.length === 0 ? (
                 <p className="mt-3 text-sm text-muted-foreground">No order requests yet.</p>
@@ -228,18 +235,20 @@ function AdminDashboardPage() {
         {tab === "products" && (
           <div className="space-y-6">
             <div className="flex items-center justify-between">
-              <h2 className="text-3xl font-semibold">Products</h2>
+              <div><h2 className="text-3xl font-semibold">Products</h2><p className="mt-1 text-xs text-muted-foreground">{products.length} / {MAX_PRODUCTS} products · {MAX_PRODUCTS - products.length} spaces available</p></div>
               {!showAddForm && !editingProduct && (
-                <button
+                <Button
                   type="button"
+                  disabled={!canAddProduct(products.length)}
                   onClick={() => setShowAddForm(true)}
                   className="inline-flex items-center gap-1.5 rounded-md bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground hover:opacity-90"
                 >
                   <Plus className="h-4 w-4" />
                   Add Product
-                </button>
+                </Button>
               )}
             </div>
+            {!canAddProduct(products.length) && <p className="text-sm text-muted-foreground">Your 30-product catalog is full. Edit an existing product or remove one to add a new item.</p>}
 
             {(showAddForm || editingProduct) && (
               <AdminProductForm
@@ -415,6 +424,7 @@ function AdminDashboardPage() {
             </div>
           </div>
         )}
+        {tab === "customers" && <section><h2 className="text-3xl">Customers</h2><p className="mt-2 text-sm text-muted-foreground">{dashboardQuery.data?.customers.length ?? 0} registered customer accounts</p><div className="mt-6 overflow-x-auto border-y border-border"><table className="w-full text-left text-sm"><thead className="border-b border-border text-xs text-muted-foreground"><tr><th className="px-4 py-4">Name</th><th className="px-4 py-4">Email</th><th className="px-4 py-4">Phone</th></tr></thead><tbody className="divide-y divide-border">{dashboardQuery.data?.customers.map(customer => <tr key={customer.id}><td className="px-4 py-4">{customer.display_name || "Not provided"}</td><td className="px-4 py-4">{customer.email}</td><td className="px-4 py-4">{customer.phone || "Not provided"}</td></tr>)}</tbody></table></div></section>}
       </main>
     </div>
   );

@@ -162,3 +162,8 @@
     font-family: var(--font-display);
   }
 }
+
+.home-cover { height: min(620px, calc(100svh - 220px)); min-height: 470px; }
+@media (max-width: 639px) { .home-cover { height: 520px; min-height: 520px; } }
+.google-button { background: var(--google-background); border: 1px solid var(--google-border); color: var(--google-foreground); gap: 10px; padding: 10px 12px; font-weight: 500; }
+:root, .dark { --google-background: #131314; --google-border: #8E918F; --google-foreground: #E3E3E3; }
