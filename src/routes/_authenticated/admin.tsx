@@ -1,0 +1,421 @@
+import { useState } from "react";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { LogOut, Plus, Pencil, Trash2, Store } from "lucide-react";
+import { toast } from "sonner";
+import { supabase } from "@/integrations/supabase/client";
+import { formatPrice, LOGO_URL, type OrderStatus, type Product } from "@/lib/store";
+import {
+  checkOwnerAccess,
+  deleteProduct,
+  getAdminDashboardData,
+  updateOrderStatus,
+  updateProductStock,
+} from "@/lib/store.functions";
+import { AdminProductForm } from "@/components/AdminProductForm";
+
+type Tab = "overview" | "products" | "orders" | "inventory";
+
+export const Route = createFileRoute("/_authenticated/admin")({
+  head: () => ({
+    meta: [
+      { title: "Owner Dashboard — Somarchef" },
+      { name: "description", content: "Manage Somarchef products, inventory, and customer order requests." },
+      { property: "og:title", content: "Owner Dashboard — Somarchef" },
+      { property: "og:description", content: "Somarchef owner management dashboard." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
+    ],
+  }),
+  component: AdminDashboardPage,
+});
+
+function AdminDashboardPage() {
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const [tab, setTab] = useState<Tab>("overview");
+  const [editingProduct, setEditingProduct] = useState<Product | null>(null);
+  const [showAddForm, setShowAddForm] = useState(false);
+
+  const ownerQuery = useQuery({
+    queryKey: ["owner-access"],
+    queryFn: () => checkOwnerAccess(),
+  });
+
+  const dashboardQuery = useQuery({
+    queryKey: ["admin-dashboard"],
+    queryFn: () => getAdminDashboardData(),
+    enabled: ownerQuery.data?.isOwner === true,
+  });
+
+  async function handleSignOut() {
+    await queryClient.cancelQueries();
+    queryClient.clear();
+    await supabase.auth.signOut();
+    navigate({ to: "/auth", replace: true });
+  }
+
+  async function refreshAll() {
+    await queryClient.invalidateQueries({ queryKey: ["admin-dashboard"] });
+    await queryClient.invalidateQueries({ queryKey: ["public-products"] });
+  }
+
+  if (ownerQuery.isLoading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-background text-sm text-muted-foreground">
+        Checking owner access...
+      </div>
+    );
+  }
+
+  if (!ownerQuery.data?.isOwner) {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center bg-background px-4 text-center text-foreground">
+        <div className="max-w-md rounded-lg border border-border bg-card p-6">
+          <h1 className="text-3xl font-semibold text-primary">Owner Access Only</h1>
+          <p className="mt-2 text-sm text-muted-foreground">
+            Signed in as <span className="text-foreground">{ownerQuery.data?.email ?? "unknown"}</span>.
+            Only the designated Somarchef owner account can open this dashboard.
+          </p>
+          <div className="mt-6 flex justify-center gap-3">
+            <Link to="/" className="rounded-md border border-border px-4 py-2 text-xs font-medium hover:bg-secondary">
+              Back to Store
+            </Link>
+            <button
+              type="button"
+              onClick={handleSignOut}
+              className="rounded-md bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground"
+            >
+              Sign Out
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const products = dashboardQuery.data?.products ?? [];
+  const orders = dashboardQuery.data?.orders ?? [];
+  const totalUnits = products.reduce((sum, p) => sum + p.stock_quantity, 0);
+  const lowStock = products.filter((p) => p.stock_quantity <= 5);
+  const pendingOrders = orders.filter((o) => o.status === "pending");
+
+  async function handleDeleteProduct(id: string, name: string) {
+    try {
+      await deleteProduct({ data: { id } });
+      toast.success(`Removed ${name}.`);
+      await refreshAll();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not delete product.");
+    }
+  }
+
+  async function handleStockChange(id: string, nextStock: number) {
+    if (nextStock < 0) return;
+    try {
+      await updateProductStock({ data: { id, stock_quantity: nextStock } });
+      await refreshAll();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not update stock.");
+    }
+  }
+
+  async function handleStatusChange(id: string, status: OrderStatus) {
+    try {
+      await updateOrderStatus({ data: { id, status } });
+      toast.success(`Order marked ${status}.`);
+      await refreshAll();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not update order.");
+    }
+  }
+
+  return (
+    <div className="min-h-screen bg-background text-foreground">
+      <header className="border-b border-border bg-card">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
+          <div className="flex items-center gap-3">
+            <img src={LOGO_URL} alt="Somarchef" className="h-9 w-9 rounded-full object-cover" />
+            <div>
+              <h1 className="text-2xl font-semibold text-primary">Somarchef Admin</h1>
+              <p className="text-xs text-muted-foreground">{ownerQuery.data.email}</p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <Link
+              to="/"
+              className="inline-flex items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-xs font-medium hover:bg-secondary"
+            >
+              <Store className="h-3.5 w-3.5 text-primary" />
+              View Store
+            </Link>
+            <button
+              type="button"
+              onClick={handleSignOut}
+              className="inline-flex items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-xs font-medium hover:bg-secondary"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              Sign Out
+            </button>
+          </div>
+        </div>
+        <nav className="mx-auto flex max-w-6xl gap-1 overflow-x-auto px-4 sm:px-6">
+          {(["overview", "products", "orders", "inventory"] as Tab[]).map((t) => (
+            <button
+              key={t}
+              type="button"
+              onClick={() => setTab(t)}
+              className={`border-b-2 px-4 py-2.5 text-xs font-semibold uppercase tracking-wider transition-colors ${
+                tab === t
+                  ? "border-primary text-primary"
+                  : "border-transparent text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              {t}
+            </button>
+          ))}
+        </nav>
+      </header>
+
+      <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
+        {tab === "overview" && (
+          <div className="space-y-8">
+            <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+              <div className="rounded-lg border border-border bg-card p-4">
+                <p className="text-xs text-muted-foreground">Products Listed</p>
+                <p className="mt-1 text-3xl font-semibold text-primary">{products.length}</p>
+              </div>
+              <div className="rounded-lg border border-border bg-card p-4">
+                <p className="text-xs text-muted-foreground">Total Units in Stock</p>
+                <p className="mt-1 text-3xl font-semibold text-foreground">{totalUnits}</p>
+              </div>
+              <div className="rounded-lg border border-border bg-card p-4">
+                <p className="text-xs text-muted-foreground">Pending Order Requests</p>
+                <p className="mt-1 text-3xl font-semibold text-primary">{pendingOrders.length}</p>
+              </div>
+              <div className="rounded-lg border border-border bg-card p-4">
+                <p className="text-xs text-muted-foreground">Low Stock Items (≤5)</p>
+                <p className="mt-1 text-3xl font-semibold text-foreground">{lowStock.length}</p>
+              </div>
+            </div>
+
+            <div className="rounded-lg border border-border bg-card p-5">
+              <h2 className="text-2xl font-semibold">Recent Order Requests</h2>
+              {orders.length === 0 ? (
+                <p className="mt-3 text-sm text-muted-foreground">No order requests yet.</p>
+              ) : (
+                <div className="mt-4 divide-y divide-border">
+                  {orders.slice(0, 5).map((order) => (
+                    <div key={order.id} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
+                      <div>
+                        <p className="font-medium">{order.customer_name}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {order.order_items.length} item(s) · {order.customer_phone}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <span className="font-semibold text-primary">{formatPrice(order.total_amount)}</span>
+                        <span className="rounded bg-secondary px-2 py-0.5 text-xs capitalize">{order.status}</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {tab === "products" && (
+          <div className="space-y-6">
+            <div className="flex items-center justify-between">
+              <h2 className="text-3xl font-semibold">Products</h2>
+              {!showAddForm && !editingProduct && (
+                <button
+                  type="button"
+                  onClick={() => setShowAddForm(true)}
+                  className="inline-flex items-center gap-1.5 rounded-md bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground hover:opacity-90"
+                >
+                  <Plus className="h-4 w-4" />
+                  Add Product
+                </button>
+              )}
+            </div>
+
+            {(showAddForm || editingProduct) && (
+              <AdminProductForm
+                product={editingProduct}
+                onCancel={() => {
+                  setShowAddForm(false);
+                  setEditingProduct(null);
+                }}
+                onSaved={async () => {
+                  setShowAddForm(false);
+                  setEditingProduct(null);
+                  await refreshAll();
+                }}
+              />
+            )}
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {products.map((product) => (
+                <div key={product.id} className="flex flex-col overflow-hidden rounded-lg border border-border bg-card">
+                  <div className="aspect-[16/10] w-full bg-secondary">
+                    {product.resolved_image_url ? (
+                      <img src={product.resolved_image_url} alt={product.name} className="h-full w-full object-cover" />
+                    ) : (
+                      <div className="flex h-full items-center justify-center text-xs text-muted-foreground">No photo</div>
+                    )}
+                  </div>
+                  <div className="flex flex-1 flex-col p-4">
+                    <div className="flex items-center justify-between text-xs text-muted-foreground">
+                      <span>{product.category}</span>
+                      <span>{product.stock_quantity} in stock</span>
+                    </div>
+                    <h3 className="mt-1 text-xl font-semibold">{product.name}</h3>
+                    <p className="mt-1 flex-1 text-xs text-muted-foreground">{product.description}</p>
+                    <div className="mt-4 flex items-center justify-between pt-2">
+                      <span className="font-semibold text-primary">{formatPrice(product.price)}</span>
+                      <div className="flex gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowAddForm(false);
+                            setEditingProduct(product);
+                          }}
+                          aria-label={`Edit ${product.name}`}
+                          className="rounded border border-border p-1.5 hover:bg-secondary"
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteProduct(product.id, product.name)}
+                          aria-label={`Delete ${product.name}`}
+                          className="rounded border border-border p-1.5 text-muted-foreground hover:text-destructive"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {tab === "orders" && (
+          <div className="space-y-4">
+            <h2 className="text-3xl font-semibold">Order Requests</h2>
+            {orders.length === 0 ? (
+              <p className="text-sm text-muted-foreground">No customer order requests have been submitted yet.</p>
+            ) : (
+              orders.map((order) => (
+                <div key={order.id} className="rounded-lg border border-border bg-card p-5 space-y-3">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <h3 className="text-xl font-semibold">{order.customer_name}</h3>
+                      <p className="text-xs text-muted-foreground">
+                        {order.customer_email} · {order.customer_phone}
+                      </p>
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        Address: {order.delivery_address}
+                      </p>
+                      {order.notes && (
+                        <p className="mt-1 text-xs text-muted-foreground">Notes: {order.notes}</p>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <span className="text-lg font-semibold text-primary">
+                        {formatPrice(order.total_amount)}
+                      </span>
+                      <select
+                        value={order.status}
+                        onChange={(e) => handleStatusChange(order.id, e.target.value as OrderStatus)}
+                        className="rounded-md border border-input bg-background px-2.5 py-1.5 text-xs capitalize"
+                      >
+                        <option value="pending">Pending</option>
+                        <option value="confirmed">Confirmed</option>
+                        <option value="fulfilled">Fulfilled</option>
+                        <option value="cancelled">Cancelled</option>
+                      </select>
+                    </div>
+                  </div>
+                  <ul className="border-t border-border pt-2 text-xs text-muted-foreground space-y-1">
+                    {order.order_items.map((item) => (
+                      <li key={item.id} className="flex justify-between">
+                        <span>
+                          {item.quantity} × {item.product_name}
+                        </span>
+                        <span>{formatPrice(item.unit_price * item.quantity)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))
+            )}
+          </div>
+        )}
+
+        {tab === "inventory" && (
+          <div className="space-y-4">
+            <h2 className="text-3xl font-semibold">Inventory</h2>
+            <div className="overflow-x-auto rounded-lg border border-border bg-card">
+              <table className="w-full text-left text-sm">
+                <thead className="border-b border-border text-xs uppercase text-muted-foreground">
+                  <tr>
+                    <th className="px-4 py-3">Product</th>
+                    <th className="px-4 py-3">Category</th>
+                    <th className="px-4 py-3">Price</th>
+                    <th className="px-4 py-3">In Stock</th>
+                    <th className="px-4 py-3 text-right">Adjust</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {products.map((product) => (
+                    <tr key={product.id}>
+                      <td className="px-4 py-3 font-medium">{product.name}</td>
+                      <td className="px-4 py-3 text-xs text-muted-foreground">{product.category}</td>
+                      <td className="px-4 py-3 text-primary">{formatPrice(product.price)}</td>
+                      <td className="px-4 py-3">
+                        <span className={product.stock_quantity <= 5 ? "font-semibold text-destructive" : ""}>
+                          {product.stock_quantity}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => handleStockChange(product.id, product.stock_quantity - 1)}
+                            disabled={product.stock_quantity <= 0}
+                            className="rounded border border-border px-2.5 py-1 text-xs hover:bg-secondary disabled:opacity-40"
+                          >
+                            -1
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleStockChange(product.id, product.stock_quantity + 1)}
+                            className="rounded border border-border px-2.5 py-1 text-xs hover:bg-secondary"
+                          >
+                            +1
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleStockChange(product.id, product.stock_quantity + 5)}
+                            className="rounded border border-border px-2.5 py-1 text-xs hover:bg-secondary"
+                          >
+                            +5
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+      </main>
+    </div>
+  );
+}

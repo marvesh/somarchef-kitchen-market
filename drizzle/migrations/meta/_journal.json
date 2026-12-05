@@ -1,5 +1,20 @@
 {
   "version": "7",
   "dialect": "postgresql",
-  "entries": []
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1796429311988,
+      "tag": "0000_somarchef_store_schema",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796429598508,
+      "tag": "0001_update_owner_email_to_somarchefproduct",
+      "breakpoints": true
+    }
+  ]
 }
