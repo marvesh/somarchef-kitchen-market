@@ -34,6 +34,11 @@ export interface OrderWithItems {
   customer_phone: string;
   delivery_address: string;
   notes: string;
+  receipt_path: string | null;
+  payment_method: string;
+  payment_reference: string;
+  delivery_city: string;
+  delivery_state: string;
   status: OrderStatus;
   total_amount: number;
   created_at: string;

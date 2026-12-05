@@ -13,6 +13,7 @@ import {
   updateProductStock,
 } from "@/lib/store.functions";
 import { AdminProductForm } from "@/components/AdminProductForm";
+import { AdminReceiptButton } from "@/components/AdminReceiptButton";
 import { Button } from "@/components/ui/button";
 import { MAX_PRODUCTS, canAddProduct } from "@/lib/catalog-rules";
 
@@ -328,7 +329,7 @@ function AdminDashboardPage() {
                         {order.customer_email} · {order.customer_phone}
                       </p>
                       <p className="mt-1 text-xs text-muted-foreground">
-                        Address: {order.delivery_address}
+                        Address: {[order.delivery_address, order.delivery_city, order.delivery_state].filter(Boolean).join(", ")}
                       </p>
                       {order.notes && (
                         <p className="mt-1 text-xs text-muted-foreground">Notes: {order.notes}</p>
@@ -349,6 +350,10 @@ function AdminDashboardPage() {
                         <option value="cancelled">Cancelled</option>
                       </select>
                     </div>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
+                    <div className="min-w-0 text-xs text-muted-foreground"><p>Payment method: {order.payment_method || "Not recorded"}</p>{order.payment_reference && <p className="mt-1 break-words">Reference: {order.payment_reference}</p>}<p className="mt-1">{order.status === "pending" ? "Receipt awaiting manual payment review" : "Order status: " + order.status}</p></div>
+                    {order.receipt_path ? <AdminReceiptButton orderId={order.id} path={order.receipt_path}/> : <span className="text-xs text-muted-foreground">Legacy order · no receipt attached</span>}
                   </div>
                   <ul className="border-t border-border pt-2 text-xs text-muted-foreground space-y-1">
                     {order.order_items.map((item) => (

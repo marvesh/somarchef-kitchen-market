@@ -16,3 +16,10 @@
 - [ ] Replace dummy social links and sample reviews with real content when supplied.
 - [x] Verify shopping, navigation, and dashboard updates.
 - [x] Change the designated admin to wobokalagbor@gmail.com.
+
+- [ ] Separate the cart from checkout and add payment instructions, delivery details, and order summary.
+- [ ] Require a receipt attachment before submission and show it privately in Admin Orders.
+- [ ] Verify receipt checkout on desktop and mobile, including rejected missing receipts.
+- [ ] Add real payment details when supplied (demo details only meanwhile).
+
+- [ ] Apply Montserrat across the store and dashboard.

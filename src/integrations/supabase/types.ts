@@ -67,8 +67,13 @@ export type Database = {
           customer_name: string
           customer_phone: string
           delivery_address: string
+          delivery_city: string
+          delivery_state: string
           id: string
           notes: string
+          payment_method: string
+          payment_reference: string
+          receipt_path: string | null
           status: string
           total_amount: number
           updated_at: string
@@ -80,8 +85,13 @@ export type Database = {
           customer_name: string
           customer_phone: string
           delivery_address: string
+          delivery_city?: string
+          delivery_state?: string
           id?: string
           notes?: string
+          payment_method?: string
+          payment_reference?: string
+          receipt_path?: string | null
           status?: string
           total_amount?: number
           updated_at?: string
@@ -92,8 +102,13 @@ export type Database = {
           customer_name?: string
           customer_phone?: string
           delivery_address?: string
+          delivery_city?: string
+          delivery_state?: string
           id?: string
           notes?: string
+          payment_method?: string
+          payment_reference?: string
+          receipt_path?: string | null
           status?: string
           total_amount?: number
           updated_at?: string

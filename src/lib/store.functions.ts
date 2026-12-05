@@ -4,6 +4,8 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import type { Database } from "@/integrations/supabase/types";
 import type { OrderStatus, OrderWithItems, Product } from "./store";
 import { canAddProduct } from "./catalog-rules";
+import { checkoutSchema, decodeReceipt } from "./checkout-rules";
+import { z } from "zod";
 
 function createPublicServerSupabase() {
   const url = process.env["SUPABASE_URL"];
@@ -84,35 +86,13 @@ export const getPublicProducts = createServerFn({ method: "GET" }).handler(async
   return resolveProductImages(data ?? []);
 });
 
-interface SubmitOrderInput {
-  customer_name: string;
-  customer_email: string;
-  customer_phone: string;
-  delivery_address: string;
-  notes?: string;
-  items: { product_id: string; quantity: number }[];
-}
+export type SubmitOrderInput = z.infer<typeof checkoutSchema>;
 
 export const submitOrderRequest = createServerFn({ method: "POST" })
-  .inputValidator((input: SubmitOrderInput) => {
-    if (!input.customer_name?.trim()) throw new Error("Please enter your full name.");
-    if (!input.customer_email?.trim() || !input.customer_email.includes("@")) {
-      throw new Error("Please enter a valid email address.");
-    }
-    if (!input.customer_phone?.trim()) throw new Error("Please enter your phone number.");
-    if (!input.delivery_address?.trim()) throw new Error("Please enter your delivery address.");
-    if (!Array.isArray(input.items) || input.items.length === 0) {
-      throw new Error("Your cart is empty.");
-    }
-    for (const item of input.items) {
-      if (!item.product_id || !Number.isInteger(item.quantity) || item.quantity <= 0) {
-        throw new Error("Each item must have a valid quantity.");
-      }
-    }
-    return input;
-  })
+  .inputValidator((input: SubmitOrderInput) => checkoutSchema.parse(input))
   .handler(async ({ data }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const receiptBytes = decodeReceipt(data.receipt);
     const ids = data.items.map((i) => i.product_id);
     const { data: products, error: prodError } = await supabaseAdmin
       .from("products")
@@ -145,31 +125,38 @@ export const submitOrderRequest = createServerFn({ method: "POST" })
       });
     }
 
-    const { data: order, error: orderError } = await supabaseAdmin
-      .from("orders")
-      .insert({
-        customer_name: data.customer_name.trim(),
-        customer_email: data.customer_email.trim(),
-        customer_phone: data.customer_phone.trim(),
-        delivery_address: data.delivery_address.trim(),
-        notes: (data.notes ?? "").trim(),
+    const orderId = crypto.randomUUID();
+    const extension = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "application/pdf": "pdf" }[data.receipt.mime];
+    const receiptPath = `${orderId}/receipt.${extension}`;
+    const { error: uploadError } = await supabaseAdmin.storage.from("order-receipts").upload(receiptPath, receiptBytes, { contentType: data.receipt.mime, upsert: false });
+    if (uploadError) throw new Error("Could not save your receipt. Please try again.");
+    let orderCreated = false;
+    try {
+      const { data: order, error: orderError } = await supabaseAdmin.from("orders").insert({
+        id: orderId,
+        customer_name: data.customer_name,
+        customer_email: data.customer_email,
+        customer_phone: data.customer_phone,
+        delivery_address: data.delivery_address,
+        delivery_city: data.delivery_city,
+        delivery_state: data.delivery_state,
+        payment_method: data.payment_method,
+        payment_reference: data.payment_reference,
+        receipt_path: receiptPath,
+        notes: data.notes,
         total_amount: Number(total.toFixed(2)),
         status: "pending",
-      })
-      .select("id, total_amount, created_at")
-      .single();
-    if (orderError || !order) throw new Error(orderError?.message ?? "Could not create order.");
-
-    const { error: itemsError } = await supabaseAdmin
-      .from("order_items")
-      .insert(lineItems.map((li) => ({ ...li, order_id: order.id })));
-    if (itemsError) throw new Error(itemsError.message);
-
-    return {
-      orderId: order.id,
-      totalAmount: Number(order.total_amount),
-      createdAt: order.created_at,
-    };
+      }).select("id, total_amount, created_at").single();
+      if (orderError || !order) throw new Error(orderError?.message ?? "Could not create order.");
+      orderCreated = true;
+      const { error: itemsError } = await supabaseAdmin.from("order_items").insert(lineItems.map(li => ({ ...li, order_id: order.id })));
+      if (itemsError) throw new Error(itemsError.message);
+      return { orderId: order.id, totalAmount: Number(order.total_amount), createdAt: order.created_at };
+    } catch (error) {
+      if (orderCreated) await supabaseAdmin.from("orders").delete().eq("id", orderId);
+      await supabaseAdmin.storage.from("order-receipts").remove([receiptPath]);
+      throw error;
+    }
   });
 
 export const checkOwnerAccess = createServerFn({ method: "GET" })
@@ -215,6 +202,11 @@ export const getAdminDashboardData = createServerFn({ method: "GET" })
       customer_phone: o.customer_phone,
       delivery_address: o.delivery_address,
       notes: o.notes,
+      receipt_path: o.receipt_path,
+      payment_method: o.payment_method,
+      payment_reference: o.payment_reference,
+      delivery_city: o.delivery_city,
+      delivery_state: o.delivery_state,
       status: o.status as OrderStatus,
       total_amount: Number(o.total_amount),
       created_at: o.created_at,
@@ -335,4 +327,18 @@ export const updateOrderStatus = createServerFn({ method: "POST" })
       .eq("id", data.id);
     if (error) throw new Error(error.message);
     return { ok: true };
+  });
+
+export const getOrderReceipt = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: { orderId: string }) => z.object({ orderId: z.string().uuid() }).parse(input))
+  .handler(async ({ context, data }) => {
+    // RLS on orders authorizes the admin before any receipt URL is created.
+    const { data: order, error } = await context.supabase.from("orders").select("receipt_path").eq("id", data.orderId).single();
+    if (error || !order?.receipt_path) throw new Error("Receipt unavailable or access denied.");
+    const { data: signed, error: signedError } = await context.supabase.storage.from("order-receipts").createSignedUrl(order.receipt_path, 300);
+    if (signedError || !signed) throw new Error("Could not open this receipt.");
+    const serverBase = (process.env["SUPABASE_URL"] || "").replace(/\/+$/, "");
+    const browserBase = (process.env["VITE_SUPABASE_URL"] || "").replace(/\/+$/, "");
+    return { url: serverBase && browserBase && signed.signedUrl.startsWith(serverBase) ? browserBase + signed.signedUrl.slice(serverBase.length) : signed.signedUrl };
   });

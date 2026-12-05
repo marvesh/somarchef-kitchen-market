@@ -35,3 +35,5 @@ use the editor.
 - Share storefront navigation, cart, and session state through ShopProvider so page changes preserve the order bag and only one auth subscriber runs.
 - Store customer contact fields in owner-scoped profiles, with verified email retained in Auth, to avoid editable identity or privilege fields.
 - Enforce catalog capacity with a database insert trigger as well as the dashboard control so direct uploads cannot bypass the limit.
+
+- Checkout validates receipt bytes and external payment details on the server, stores receipts privately, and grants receipt links only through admin-scoped order reads; uploaded proof is never treated as verified payment.
