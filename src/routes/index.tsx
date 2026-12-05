@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { queryOptions, useSuspenseQuery } from "@tanstack/react-query";
-import { ShoppingBag, LayoutDashboard } from "lucide-react";
+import { ShoppingBag } from "lucide-react";
 import { toast } from "sonner";
 import heroImage from "@/assets/kitchen-hero.webp";
 import { formatPrice, LOGO_URL, type CartItem, type Product } from "@/lib/store";
@@ -92,13 +92,6 @@ function StorefrontPage() {
             </span>
           </Link>
           <div className="flex items-center gap-3">
-            <Link
-              to={signedInEmail ? "/admin" : "/auth"}
-              className="inline-flex items-center gap-1.5 rounded-md border border-border px-3 py-2 text-xs font-medium text-foreground transition-colors hover:bg-secondary sm:text-sm"
-            >
-              <LayoutDashboard className="h-4 w-4 text-primary" />
-              <span>{signedInEmail ? "Owner Dashboard" : "Owner Sign In"}</span>
-            </Link>
             <button
               type="button"
               onClick={() => setCartOpen(true)}
@@ -215,7 +208,15 @@ function StorefrontPage() {
       </main>
 
       <footer className="border-t border-border py-8 text-center text-xs text-muted-foreground">
-        © {new Date().getFullYear()} Somarchef. Order requests are confirmed directly with our team.
+        <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-3 px-4 sm:flex-row sm:px-6">
+          <span>© {new Date().getFullYear()} Somarchef. Order requests are confirmed directly with our team.</span>
+          <Link
+            to={signedInEmail ? "/admin" : "/auth"}
+            className="font-medium text-muted-foreground transition-colors hover:text-primary"
+          >
+            {signedInEmail ? "Admin Dashboard" : "Admin"}
+          </Link>
+        </div>
       </footer>
 
       <CartDrawer

@@ -19,10 +19,10 @@ type Tab = "overview" | "products" | "orders" | "inventory";
 export const Route = createFileRoute("/_authenticated/admin")({
   head: () => ({
     meta: [
-      { title: "Owner Dashboard — Somarchef" },
+      { title: "Admin Dashboard — Somarchef" },
       { name: "description", content: "Manage Somarchef products, inventory, and customer order requests." },
-      { property: "og:title", content: "Owner Dashboard — Somarchef" },
-      { property: "og:description", content: "Somarchef owner management dashboard." },
+      { property: "og:title", content: "Admin Dashboard — Somarchef" },
+      { property: "og:description", content: "Somarchef admin management dashboard." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
@@ -63,7 +63,7 @@ function AdminDashboardPage() {
   if (ownerQuery.isLoading) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-background text-sm text-muted-foreground">
-        Checking owner access...
+        Checking admin access...
       </div>
     );
   }
@@ -72,10 +72,10 @@ function AdminDashboardPage() {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center bg-background px-4 text-center text-foreground">
         <div className="max-w-md rounded-lg border border-border bg-card p-6">
-          <h1 className="text-3xl font-semibold text-primary">Owner Access Only</h1>
+          <h1 className="text-3xl font-semibold text-primary">Admin Access Only</h1>
           <p className="mt-2 text-sm text-muted-foreground">
             Signed in as <span className="text-foreground">{ownerQuery.data?.email ?? "unknown"}</span>.
-            Only the designated Somarchef owner account can open this dashboard.
+            Only the designated Somarchef admin account can open this dashboard.
           </p>
           <div className="mt-6 flex justify-center gap-3">
             <Link to="/" className="rounded-md border border-border px-4 py-2 text-xs font-medium hover:bg-secondary">

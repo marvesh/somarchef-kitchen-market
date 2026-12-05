@@ -8,10 +8,10 @@ import { LOGO_URL } from "@/lib/store";
 export const Route = createFileRoute("/auth")({
   head: () => ({
     meta: [
-      { title: "Owner Sign In — Somarchef" },
+      { title: "Admin Sign In — Somarchef" },
       { name: "description", content: "Sign in to manage Somarchef products, inventory, and orders." },
-      { property: "og:title", content: "Owner Sign In — Somarchef" },
-      { property: "og:description", content: "Owner sign-in for the Somarchef dashboard." },
+      { property: "og:title", content: "Admin Sign In — Somarchef" },
+      { property: "og:description", content: "Admin sign-in for the Somarchef dashboard." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
@@ -21,11 +21,9 @@ export const Route = createFileRoute("/auth")({
 
 function AuthPage() {
   const navigate = useNavigate();
-  const [mode, setMode] = useState<"signin" | "signup" | "forgot">("signin");
   const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
-  const [awaitingConfirm, setAwaitingConfirm] = useState(false);
+  const [linkSent, setLinkSent] = useState(false);
 
   useEffect(() => {
     supabase.auth.getUser().then(({ data }) => {
@@ -33,6 +31,12 @@ function AuthPage() {
         navigate({ to: "/admin", replace: true });
       }
     });
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (session?.user) {
+        navigate({ to: "/admin", replace: true });
+      }
+    });
+    return () => subscription.unsubscribe();
   }, [navigate]);
 
   async function handleOAuth(provider: "google" | "lovable") {
@@ -50,32 +54,15 @@ function AuthPage() {
     e.preventDefault();
     setLoading(true);
     try {
-      if (mode === "signin") {
-        const { error } = await supabase.auth.signInWithPassword({ email, password });
-        if (error) throw error;
-        navigate({ to: "/admin", replace: true });
-      } else if (mode === "signup") {
-        const { data, error } = await supabase.auth.signUp({
-          email,
-          password,
-          options: { emailRedirectTo: window.location.origin },
-        });
-        if (error) throw error;
-        if (data.session) {
-          navigate({ to: "/admin", replace: true });
-        } else {
-          setAwaitingConfirm(true);
-        }
-      } else {
-        const { error } = await supabase.auth.resetPasswordForEmail(email, {
-          redirectTo: `${window.location.origin}/reset-password`,
-        });
-        if (error) throw error;
-        toast.success("Password reset link sent to your email.");
-        setMode("signin");
-      }
+      const { error } = await supabase.auth.signInWithOtp({
+        email: email.trim(),
+        options: { emailRedirectTo: `${window.location.origin}/auth` },
+      });
+      if (error) throw error;
+      setLinkSent(true);
+      toast.success("Sign-in link sent to your email.");
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Authentication failed.");
+      toast.error(err instanceof Error ? err.message : "Could not send sign-in link.");
     } finally {
       setLoading(false);
     }
@@ -86,18 +73,25 @@ function AuthPage() {
       <div className="w-full max-w-sm rounded-lg border border-border bg-card p-6 shadow-xl">
         <div className="flex flex-col items-center text-center">
           <img src={LOGO_URL} alt="Somarchef logo" className="h-14 w-14 rounded-full object-cover" />
-          <h1 className="mt-3 text-3xl font-semibold text-primary">Somarchef Owner</h1>
+          <h1 className="mt-3 text-3xl font-semibold text-primary">Somarchef Admin</h1>
           <p className="mt-1 text-xs text-muted-foreground">
-            Sign in to manage products, inventory, and customer order requests.
+            Enter your email to receive a one-click sign-in link — no password needed.
           </p>
         </div>
 
-        {awaitingConfirm ? (
+        {linkSent ? (
           <div className="mt-6 rounded-md border border-border bg-secondary/50 p-4 text-center text-sm">
             <p className="font-medium text-foreground">Check your email</p>
             <p className="mt-1 text-xs text-muted-foreground">
-              We sent a confirmation link to {email}. Open it to activate your account, then sign in.
+              We sent a sign-in link to <span className="text-foreground">{email}</span>. Click it to open the Admin Dashboard.
             </p>
+            <button
+              type="button"
+              onClick={() => setLinkSent(false)}
+              className="mt-3 text-xs text-primary hover:underline"
+            >
+              Use a different email
+            </button>
           </div>
         ) : (
           <>
@@ -138,48 +132,14 @@ function AuthPage() {
                   className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
                 />
               </div>
-              {mode !== "forgot" && (
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-muted-foreground">Password</label>
-                  <input
-                    type="password"
-                    required
-                    minLength={6}
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
-                  />
-                </div>
-              )}
               <button
                 type="submit"
                 disabled={loading}
                 className="w-full rounded-md bg-primary py-2.5 text-sm font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-50"
               >
-                {mode === "signin"
-                  ? "Sign In"
-                  : mode === "signup"
-                    ? "Create Account"
-                    : "Send Reset Link"}
+                {loading ? "Sending Link..." : "Send Sign-In Link"}
               </button>
             </form>
-
-            <div className="mt-4 flex items-center justify-between text-xs text-muted-foreground">
-              {mode === "signin" ? (
-                <>
-                  <button type="button" onClick={() => setMode("signup")} className="hover:text-primary">
-                    Create account
-                  </button>
-                  <button type="button" onClick={() => setMode("forgot")} className="hover:text-primary">
-                    Forgot password?
-                  </button>
-                </>
-              ) : (
-                <button type="button" onClick={() => setMode("signin")} className="hover:text-primary">
-                  Back to sign in
-                </button>
-              )}
-            </div>
           </>
         )}
 
