@@ -37,3 +37,5 @@ use the editor.
 - Enforce catalog capacity with a database insert trigger as well as the dashboard control so direct uploads cannot bypass the limit.
 
 - Checkout validates receipt bytes and external payment details on the server, stores receipts privately, and grants receipt links only through admin-scoped order reads; uploaded proof is never treated as verified payment.
+
+- Keep homepage entrance and button motion in global CSS with a reduced-motion override; this avoids browser-only animation dependencies during rendering.

@@ -22,4 +22,6 @@
 - [ ] Verify receipt checkout on desktop and mobile, including rejected missing receipts.
 - [ ] Add real payment details when supplied (demo details only meanwhile).
 
-- [ ] Apply Montserrat across the store and dashboard.
+- [x] Apply Montserrat across the store and dashboard.
+- [x] Add homepage entrance motion and a distinct serif Somarchef heading; verified on refresh, Home navigation, desktop, mobile, and reduced-motion settings.
+- [ ] Replace the implemented backend connections with the user's backend (waiting for connection instructions or files; preserve existing data meanwhile).
