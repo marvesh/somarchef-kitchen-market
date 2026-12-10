@@ -47,8 +47,7 @@ export interface OrderWithItems {
 
 export const PRODUCT_CATEGORIES = ["Pans", "Pots", "Utensils", "Knives", "Bakeware", "Cookware"] as const;
 
-export const LOGO_URL =
-  "/__l5e/assets-v1/cd4257fd-986d-4910-8848-48345c083bc4/somarchef-logo.png";
+export const LOGO_URL = "/somarchef-logo.png";
 
 export function formatPrice(amount: number): string {
   return new Intl.NumberFormat("en-US", {
