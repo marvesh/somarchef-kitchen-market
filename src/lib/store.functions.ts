@@ -1,344 +1,74 @@
 import { createServerFn } from "@tanstack/react-start";
-import { createClient } from "@supabase/supabase-js";
-import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import type { Database } from "@/integrations/supabase/types";
-import type { OrderStatus, OrderWithItems, Product } from "./store";
-import { canAddProduct } from "./catalog-rules";
-import { checkoutSchema, decodeReceipt } from "./checkout-rules";
 import { z } from "zod";
-
-function createPublicServerSupabase() {
-  const url = process.env["SUPABASE_URL"];
-  const key = process.env["SUPABASE_PUBLISHABLE_KEY"];
-  if (!url || !key) throw new Error("Missing database configuration.");
-  const isOpaque = key.startsWith("sb_publishable_") || key.startsWith("sb_secret_");
-  return createClient<Database>(url, key, {
-    global: {
-      fetch: (input, init) => {
-        const headers = new Headers(
-          typeof Request !== "undefined" && input instanceof Request ? input.headers : undefined,
-        );
-        if (init?.headers) {
-          new Headers(init.headers).forEach((v, k) => headers.set(k, v));
-        }
-        if (isOpaque && headers.get("Authorization") === `Bearer ${key}`) {
-          headers.delete("Authorization");
-        }
-        headers.set("apikey", key);
-        return fetch(input, { ...init, headers });
-      },
-    },
-    auth: { storage: undefined, persistSession: false, autoRefreshToken: false },
-  });
-}
-
-async function resolveProductImages(
-  rows: Database["public"]["Tables"]["products"]["Row"][],
-): Promise<Product[]> {
-  const storagePaths = rows
-    .map((r) => r.image_url)
-    .filter((u): u is string => Boolean(u && u.startsWith("storage:")))
-    .map((u) => u.slice("storage:".length));
-
-  const signedMap = new Map<string, string>();
-  if (storagePaths.length > 0) {
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { data } = await supabaseAdmin.storage
-      .from("product-images")
-      .createSignedUrls(storagePaths, 3600);
-    const publicBase = (process.env["VITE_SUPABASE_URL"] || "").replace(/\/+$/, "");
-    const serverBase = (process.env["SUPABASE_URL"] || "").replace(/\/+$/, "");
-    for (const entry of data ?? []) {
-      if (entry.path && entry.signedUrl) {
-        const browserUrl =
-          publicBase && serverBase && entry.signedUrl.startsWith(serverBase)
-            ? publicBase + entry.signedUrl.slice(serverBase.length)
-            : entry.signedUrl;
-        signedMap.set(`storage:${entry.path}`, browserUrl);
-      }
-    }
-  }
-
-  return rows.map((r) => ({
-    id: r.id,
-    name: r.name,
-    description: r.description,
-    price: Number(r.price),
-    stock_quantity: r.stock_quantity,
-    category: r.category,
-    image_url: r.image_url,
-    resolved_image_url:
-      r.image_url && r.image_url.startsWith("storage:")
-        ? (signedMap.get(r.image_url) ?? null)
-        : r.image_url,
-    is_sample: r.is_sample,
-    created_at: r.created_at,
-  }));
-}
+import { apiProductSchema, apiOrderSchema, apiUserSchema, apiCartSchema, bankSchema, backendId, mapProduct, mapOrder, mediaUrl, cartChanges } from "./backend-contract";
+import { checkoutSchema, decodeReceipt, receiptSchema } from "./checkout-rules";
+import { canAddProduct } from "./catalog-rules";
 
 export const getPublicProducts = createServerFn({ method: "GET" }).handler(async () => {
-  const supabase = createPublicServerSupabase();
-  const { data, error } = await supabase
-    .from("products")
-    .select("*")
-    .order("created_at", { ascending: false });
-  if (error) throw new Error(error.message);
-  return resolveProductImages(data ?? []);
+  const { backendRequest } = await import("./backend.server");
+  return z.array(apiProductSchema).parse(await backendRequest("/products?skip=0&limit=100")).map(mapProduct);
 });
-
 export type SubmitOrderInput = z.infer<typeof checkoutSchema>;
-
-export const submitOrderRequest = createServerFn({ method: "POST" })
-  .inputValidator((input: SubmitOrderInput) => checkoutSchema.parse(input))
-  .handler(async ({ data }) => {
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const receiptBytes = decodeReceipt(data.receipt);
-    const ids = data.items.map((i) => i.product_id);
-    const { data: products, error: prodError } = await supabaseAdmin
-      .from("products")
-      .select("id, name, price, stock_quantity")
-      .in("id", ids);
-    if (prodError) throw new Error(prodError.message);
-
-    const productMap = new Map((products ?? []).map((p) => [p.id, p]));
-    let total = 0;
-    const lineItems: {
-      product_id: string;
-      product_name: string;
-      unit_price: number;
-      quantity: number;
-    }[] = [];
-
-    for (const item of data.items) {
-      const prod = productMap.get(item.product_id);
-      if (!prod) throw new Error("One of the selected items is no longer available.");
-      if (item.quantity > prod.stock_quantity) {
-        throw new Error(`Only ${prod.stock_quantity} left in stock for ${prod.name}.`);
-      }
-      const unitPrice = Number(prod.price);
-      total += unitPrice * item.quantity;
-      lineItems.push({
-        product_id: prod.id,
-        product_name: prod.name,
-        unit_price: unitPrice,
-        quantity: item.quantity,
-      });
-    }
-
-    const orderId = crypto.randomUUID();
-    const extension = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "application/pdf": "pdf" }[data.receipt.mime];
-    const receiptPath = `${orderId}/receipt.${extension}`;
-    const { error: uploadError } = await supabaseAdmin.storage.from("order-receipts").upload(receiptPath, receiptBytes, { contentType: data.receipt.mime, upsert: false });
-    if (uploadError) throw new Error("Could not save your receipt. Please try again.");
-    let orderCreated = false;
-    try {
-      const { data: order, error: orderError } = await supabaseAdmin.from("orders").insert({
-        id: orderId,
-        customer_name: data.customer_name,
-        customer_email: data.customer_email,
-        customer_phone: data.customer_phone,
-        delivery_address: data.delivery_address,
-        delivery_city: data.delivery_city,
-        delivery_state: data.delivery_state,
-        payment_method: data.payment_method,
-        payment_reference: data.payment_reference,
-        receipt_path: receiptPath,
-        notes: data.notes,
-        total_amount: Number(total.toFixed(2)),
-        status: "pending",
-      }).select("id, total_amount, created_at").single();
-      if (orderError || !order) throw new Error(orderError?.message ?? "Could not create order.");
-      orderCreated = true;
-      const { error: itemsError } = await supabaseAdmin.from("order_items").insert(lineItems.map(li => ({ ...li, order_id: order.id })));
-      if (itemsError) throw new Error(itemsError.message);
-      return { orderId: order.id, totalAmount: Number(order.total_amount), createdAt: order.created_at };
-    } catch (error) {
-      if (orderCreated) await supabaseAdmin.from("orders").delete().eq("id", orderId);
-      await supabaseAdmin.storage.from("order-receipts").remove([receiptPath]);
-      throw error;
-    }
-  });
-
-export const checkOwnerAccess = createServerFn({ method: "GET" })
-  .middleware([requireSupabaseAuth])
-  .handler(async ({ context }) => {
-    const { data, error } = await context.supabase
-      .from("user_roles")
-      .select("role")
-      .eq("user_id", context.userId)
-      .eq("role", "admin")
-      .maybeSingle();
-    if (error) throw new Error(error.message);
-    const email = typeof context.claims["email"] === "string" ? context.claims["email"] : null;
-    return { isOwner: Boolean(data), email };
-  });
-
-export const getAdminDashboardData = createServerFn({ method: "GET" })
-  .middleware([requireSupabaseAuth])
-  .handler(async ({ context }) => {
-    const { data: roleRow } = await context.supabase
-      .from("user_roles")
-      .select("role")
-      .eq("user_id", context.userId)
-      .eq("role", "admin")
-      .maybeSingle();
-    if (!roleRow) throw new Error("Forbidden: Owner access required.");
-
-    const [prodRes, ordersRes] = await Promise.all([
-      context.supabase.from("products").select("*").order("created_at", { ascending: false }),
-      context.supabase
-        .from("orders")
-        .select("*, order_items(*)")
-        .order("created_at", { ascending: false }),
-    ]);
-    if (prodRes.error) throw new Error(prodRes.error.message);
-    if (ordersRes.error) throw new Error(ordersRes.error.message);
-
-    const products = await resolveProductImages(prodRes.data ?? []);
-    const orders: OrderWithItems[] = (ordersRes.data ?? []).map((o) => ({
-      id: o.id,
-      customer_name: o.customer_name,
-      customer_email: o.customer_email,
-      customer_phone: o.customer_phone,
-      delivery_address: o.delivery_address,
-      notes: o.notes,
-      receipt_path: o.receipt_path,
-      payment_method: o.payment_method,
-      payment_reference: o.payment_reference,
-      delivery_city: o.delivery_city,
-      delivery_state: o.delivery_state,
-      status: o.status as OrderStatus,
-      total_amount: Number(o.total_amount),
-      created_at: o.created_at,
-      order_items: (o.order_items ?? []).map((item) => ({
-        id: item.id,
-        order_id: item.order_id,
-        product_id: item.product_id,
-        product_name: item.product_name,
-        unit_price: Number(item.unit_price),
-        quantity: item.quantity,
-      })),
-    }));
-
-    const { data: profiles, error: profileError } = await context.supabase.from("profiles").select("id, display_name, phone").order("created_at", { ascending: false });
-    if (profileError) throw new Error(profileError.message);
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const customers = await Promise.all((profiles ?? []).map(async profile => {
-      const { data: authData } = await supabaseAdmin.auth.admin.getUserById(profile.id);
-      return { ...profile, email: authData.user?.email ?? "" };
-    }));
-    return { products, orders, customers };
-  });
-
-interface UpsertProductInput {
-  id?: string;
-  name: string;
-  description: string;
-  price: number;
-  stock_quantity: number;
-  category: string;
-  image_url: string | null;
-}
-
-export const upsertProduct = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
-  .inputValidator((input: UpsertProductInput) => {
-    if (!input.name?.trim()) throw new Error("Product name is required.");
-    if (typeof input.price !== "number" || Number.isNaN(input.price) || input.price < 0) {
-      throw new Error("Price must be 0 or greater.");
-    }
-    if (
-      typeof input.stock_quantity !== "number" ||
-      !Number.isInteger(input.stock_quantity) ||
-      input.stock_quantity < 0
-    ) {
-      throw new Error("Stock quantity must be a whole number (0 or more).");
-    }
-    return input;
-  })
-  .handler(async ({ context, data }) => {
-    const payload = {
-      name: data.name.trim(),
-      description: (data.description ?? "").trim(),
-      price: Number(data.price.toFixed(2)),
-      stock_quantity: data.stock_quantity,
-      category: data.category.trim() || "Cookware",
-      image_url: data.image_url,
-      is_sample: false,
-      updated_at: new Date().toISOString(),
-    };
-    if (data.id) {
-      const { error } = await context.supabase
-        .from("products")
-        .update(payload)
-        .eq("id", data.id);
-      if (error) throw new Error(error.message);
-    } else {
-      const { count, error: countError } = await context.supabase.from("products").select("id", { count: "exact", head: true });
-      if (countError) throw new Error(countError.message);
-      if (count === null || !canAddProduct(count)) throw new Error("The catalog is limited to 30 products. Remove one before adding another.");
-      const { error } = await context.supabase.from("products").insert(payload);
-      if (error) throw new Error(error.message);
-    }
-    return { ok: true };
-  });
-
-export const deleteProduct = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
-  .inputValidator((input: { id: string }) => {
-    if (!input.id) throw new Error("Missing product id.");
-    return input;
-  })
-  .handler(async ({ context, data }) => {
-    const { error } = await context.supabase.from("products").delete().eq("id", data.id);
-    if (error) throw new Error(error.message);
-    return { ok: true };
-  });
-
-export const updateProductStock = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
-  .inputValidator((input: { id: string; stock_quantity: number }) => {
-    if (!input.id) throw new Error("Missing product id.");
-    if (!Number.isInteger(input.stock_quantity) || input.stock_quantity < 0) {
-      throw new Error("Stock must be 0 or greater.");
-    }
-    return input;
-  })
-  .handler(async ({ context, data }) => {
-    const { error } = await context.supabase
-      .from("products")
-      .update({ stock_quantity: data.stock_quantity, updated_at: new Date().toISOString() })
-      .eq("id", data.id);
-    if (error) throw new Error(error.message);
-    return { ok: true };
-  });
-
-export const updateOrderStatus = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
-  .inputValidator((input: { id: string; status: OrderStatus }) => {
-    const allowed: OrderStatus[] = ["pending", "confirmed", "fulfilled", "cancelled"];
-    if (!input.id || !allowed.includes(input.status)) throw new Error("Invalid order status.");
-    return input;
-  })
-  .handler(async ({ context, data }) => {
-    const { error } = await context.supabase
-      .from("orders")
-      .update({ status: data.status, updated_at: new Date().toISOString() })
-      .eq("id", data.id);
-    if (error) throw new Error(error.message);
-    return { ok: true };
-  });
-
-export const getOrderReceipt = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
-  .inputValidator((input: { orderId: string }) => z.object({ orderId: z.string().uuid() }).parse(input))
-  .handler(async ({ context, data }) => {
-    // RLS on orders authorizes the admin before any receipt URL is created.
-    const { data: order, error } = await context.supabase.from("orders").select("receipt_path").eq("id", data.orderId).single();
-    if (error || !order?.receipt_path) throw new Error("Receipt unavailable or access denied.");
-    const { data: signed, error: signedError } = await context.supabase.storage.from("order-receipts").createSignedUrl(order.receipt_path, 300);
-    if (signedError || !signed) throw new Error("Could not open this receipt.");
-    const serverBase = (process.env["SUPABASE_URL"] || "").replace(/\/+$/, "");
-    const browserBase = (process.env["VITE_SUPABASE_URL"] || "").replace(/\/+$/, "");
-    return { url: serverBase && browserBase && signed.signedUrl.startsWith(serverBase) ? browserBase + signed.signedUrl.slice(serverBase.length) : signed.signedUrl };
-  });
+export const submitOrderRequest = createServerFn({ method: "POST" }).inputValidator((input: SubmitOrderInput) => checkoutSchema.parse(input)).handler(async ({ data }) => {
+  const { backendRequest, requireBackendSession } = await import("./backend.server");
+  const { token } = await requireBackendSession();
+  const bytes = decodeReceipt(data.receipt);
+  const products = z.array(apiProductSchema).parse(await backendRequest("/products?skip=0&limit=100"));
+  for (const item of data.items) { const product = products.find(p => String(p.id) === item.product_id); if (!product || item.quantity > product.stock_quantity) throw new Error("An item is unavailable or exceeds current stock. Update your cart."); }
+  const current = z.array(apiCartSchema).parse(await backendRequest("/cart", {}, token));
+  const changes = cartChanges(current, data.items);
+  for (const id of changes.remove) await backendRequest(`/cart/${id}`, { method: "DELETE" }, token);
+  for (const item of changes.update) await backendRequest(`/cart/${item.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ quantity: item.quantity }) }, token);
+  for (const item of changes.add) await backendRequest("/cart", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(item) }, token);
+  const finalCart = z.array(apiCartSchema).parse(await backendRequest("/cart", {}, token));
+  const remaining = cartChanges(finalCart, data.items);
+  if (remaining.remove.length || remaining.update.length || remaining.add.length) throw new Error("Your backend cart changed. Please review your cart and try again.");
+  const form = new FormData();
+  for (const [key, value] of Object.entries({ full_name: data.customer_name, email: data.customer_email, phone_number: data.customer_phone, delivery_address: data.delivery_address, city: data.delivery_city, state: data.delivery_state, delivery_instructions: data.notes, payment_method: data.payment_method, payment_reference: data.payment_reference })) form.set(key, value);
+  form.set("receipt", new Blob([new Uint8Array(bytes)], { type: data.receipt.mime }), data.receipt.name);
+  const order = apiOrderSchema.parse(await backendRequest("/order-request", { method: "POST", body: form }, token));
+  return { orderId: String(order.id), totalAmount: order.total_amount, createdAt: order.created_at };
+});
+export const checkOwnerAccess = createServerFn({ method: "GET" }).handler(async () => {
+  const { requireBackendSession, backendRequest } = await import("./backend.server");
+  const session = await requireBackendSession();
+  if (!session.admin) return { isOwner: false, email: session.email };
+  await backendRequest("/order-request/admin/all", {}, session.token);
+  return { isOwner: true, email: session.email };
+});
+export const getAdminDashboardData = createServerFn({ method: "GET" }).handler(async () => {
+  const { requireBackendSession, backendRequest } = await import("./backend.server");
+  const { token } = await requireBackendSession(true);
+  const [rawProducts, rawOrders, rawUsers] = await Promise.all([backendRequest("/products?skip=0&limit=100"), backendRequest("/order-request/admin/all", {}, token), backendRequest("/users/", {}, token)]);
+  const orders = z.array(apiOrderSchema).parse(rawOrders).map(mapOrder).sort((a,b) => b.created_at.localeCompare(a.created_at));
+  const customers = z.array(apiUserSchema).parse(rawUsers).filter(u => u.role !== "admin").map(user => { const latest = orders.find(o => o.customer_email.toLowerCase() === user.email.toLowerCase()); return { id: String(user.id), email: user.email, display_name: latest?.customer_name ?? "", phone: latest?.customer_phone ?? "" }; });
+  return { products: z.array(apiProductSchema).parse(rawProducts).map(mapProduct), orders, customers };
+});
+const productInput = z.object({ id: backendId.optional(), name: z.string().trim().min(1).max(200), description: z.string().max(5000), price: z.number().finite().nonnegative(), stock_quantity: z.number().int().nonnegative(), category: z.string().trim().max(100), image: receiptSchema.optional() });
+export const upsertProduct = createServerFn({ method: "POST" }).inputValidator((input: unknown) => productInput.parse(input)).handler(async ({ data }) => {
+  const { requireBackendSession, backendRequest } = await import("./backend.server"); const { token } = await requireBackendSession(true);
+  if (!data.id) { const products = z.array(apiProductSchema).parse(await backendRequest("/products?skip=0&limit=30")); if (!canAddProduct(products.length)) throw new Error("The catalog is limited to 30 products. Remove one before adding another."); }
+  const form = new FormData(); for (const key of ["name", "description", "price", "stock_quantity", "category"] as const) form.set(key, String(data[key]));
+  if (data.image) { if (!data.image.mime.startsWith("image/")) throw new Error("Choose a product image."); const bytes = decodeReceipt(data.image); form.set("image", new Blob([new Uint8Array(bytes)], { type: data.image.mime }), data.image.name); }
+  await backendRequest(data.id ? `/products/${data.id}` : "/products", { method: data.id ? "PATCH" : "POST", body: form }, token); return { ok: true };
+});
+export const deleteProduct = createServerFn({ method: "POST" }).inputValidator((input: unknown) => z.object({ id: backendId }).parse(input)).handler(async ({ data }) => {
+  const { requireBackendSession, backendRequest } = await import("./backend.server"); const { token } = await requireBackendSession(true); await backendRequest(`/products/${data.id}`, { method: "DELETE" }, token); return { ok: true };
+});
+export const updateProductStock = createServerFn({ method: "POST" }).inputValidator((input: unknown) => z.object({ id: backendId, stock_quantity: z.number().int().nonnegative() }).parse(input)).handler(async ({ data }) => {
+  const { requireBackendSession, backendRequest } = await import("./backend.server"); const { token } = await requireBackendSession(true); const form = new FormData(); form.set("stock_quantity", String(data.stock_quantity)); await backendRequest(`/products/${data.id}`, { method: "PATCH", body: form }, token); return { ok: true };
+});
+export const getOrderReceipt = createServerFn({ method: "POST" }).inputValidator((input: unknown) => z.object({ orderId: backendId }).parse(input)).handler(async ({ data }) => {
+  const { requireBackendSession, backendRequest } = await import("./backend.server"); const { token } = await requireBackendSession(true);
+  const order = apiOrderSchema.parse(await backendRequest(`/order-request/${data.orderId}`, {}, token));
+  const url = mediaUrl(order.receipt_url); if (!url) throw new Error("The backend has not provided a receipt link for this order."); return { url };
+});
+export const getMyOrders = createServerFn({ method: "GET" }).handler(async () => {
+  const { requireBackendSession, backendRequest } = await import("./backend.server"); const { token } = await requireBackendSession(); return z.array(apiOrderSchema).parse(await backendRequest("/order-request", {}, token)).map(mapOrder).sort((a,b) => b.created_at.localeCompare(a.created_at));
+});
+export const getBankDetails = createServerFn({ method: "GET" }).handler(async () => {
+  const { backendRequest } = await import("./backend.server"); return z.array(bankSchema).parse(await backendRequest("/bank-details"));
+});
+export const saveBankDetails = createServerFn({ method: "POST" }).inputValidator((input: unknown) => z.object({ id: backendId.optional(), bank_name: z.string().trim().min(2).max(100), account_name: z.string().trim().min(2).max(150), account_number: z.string().regex(/^\d{6,20}$/, "Use 6–20 digits for the account number.") }).parse(input)).handler(async ({ data }) => {
+  const { requireBackendSession, backendRequest } = await import("./backend.server"); const { token } = await requireBackendSession(true); const { id, ...body } = data; await backendRequest(id ? `/bank-details/${id}` : "/bank-details", { method: id ? "PATCH" : "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }, token); return { ok: true };
+});

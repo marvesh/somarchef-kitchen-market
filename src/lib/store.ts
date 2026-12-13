@@ -39,7 +39,8 @@ export interface OrderWithItems {
   payment_reference: string;
   delivery_city: string;
   delivery_state: string;
-  status: OrderStatus;
+  status: string;
+  payment_status?: string;
   total_amount: number;
   created_at: string;
   order_items: OrderItem[];
