@@ -22,7 +22,7 @@ export const checkoutDetailsSchema = z.object({
 });
 export const checkoutSchema = checkoutDetailsSchema.extend({
   receipt: receiptSchema,
-  items: z.array(z.object({ product_id: z.string().regex(/^[1-9]\d*$/, "Invalid product ID."), quantity: z.number().int().positive().max(10000) })).min(1, "Your cart is empty.").max(30),
+  items: z.array(z.object({ product_id: z.string().uuid(), quantity: z.number().int().positive().max(10000) })).min(1, "Your cart is empty.").max(30),
 }).superRefine((data, ctx) => {
   if (new Set(data.items.map(item => item.product_id)).size !== data.items.length) ctx.addIssue({ code: "custom", message: "Each product must appear only once in the order.", path: ["items"] });
 });

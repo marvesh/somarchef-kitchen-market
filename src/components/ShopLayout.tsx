@@ -204,7 +204,10 @@ export function ShopLayout({ children }: { children: ReactNode }) {
           className="inline-flex items-center gap-1 hover:text-primary"
         >
           <MapPin className="h-3 w-3 shrink-0" />
-          Shop 76, Promise Line, Ebutero Market, Idumota, Lagos, Lagos State, Nigeria.
+          <span className="sm:hidden">Visit us in Idumota, Lagos.</span>
+          <span className="hidden sm:inline">
+            Shop 76, Promise Line, Ebutero Market, Idumota, Lagos, Lagos State, Nigeria.
+          </span>
         </a>
       </div>
       <header className="sticky top-0 z-40 border-b border-border bg-background/95 backdrop-blur-md">
@@ -217,7 +220,7 @@ export function ShopLayout({ children }: { children: ReactNode }) {
             />
           </Link>
           <nav
-            className="order-3 col-span-2 flex w-full justify-center gap-8 border-t border-border pt-3 text-sm sm:order-none sm:w-auto sm:border-0 sm:pt-0"
+            className="order-3 col-span-2 flex w-full justify-center gap-1 border-t border-border pt-2 text-sm sm:order-none sm:w-auto sm:gap-2 sm:border-0 sm:pt-0"
             aria-label="Main navigation"
           >
             {[
@@ -228,9 +231,9 @@ export function ShopLayout({ children }: { children: ReactNode }) {
               <Link
                 key={item.to}
                 to={item.to}
-                activeProps={{ className: "text-primary" }}
+                activeProps={{ className: "bg-secondary text-primary" }}
                 activeOptions={{ exact: true }}
-                className="transition-colors hover:text-primary"
+                className="rounded-full px-5 py-2 text-muted-foreground transition-colors hover:bg-secondary/70 hover:text-foreground"
               >
                 {item.label}
               </Link>
@@ -247,7 +250,7 @@ export function ShopLayout({ children }: { children: ReactNode }) {
                 </Link>
               </Button>
             )}
-            <Button variant="outline" onClick={openCart} size="sm">
+            <Button onClick={openCart} size="sm" className="rounded-full px-4">
               <ShoppingBag />
               Order ({cart.reduce((n, i) => n + i.quantity, 0)})
             </Button>
@@ -304,50 +307,72 @@ export function ShopLayout({ children }: { children: ReactNode }) {
 export function ProductGrid({ products }: { products: Product[] }) {
   const { add } = useShop();
   return (
-    <div className="grid grid-cols-1 gap-x-6 gap-y-10 sm:grid-cols-2 lg:grid-cols-4">
-      {products.map((p) => (
-        <article key={p.id} className="group">
-          <div className="relative aspect-square overflow-hidden rounded-md bg-secondary">
-            {p.resolved_image_url ? (
-              <img
-                src={p.resolved_image_url}
-                alt={p.name}
-                loading="lazy"
-                className="h-full w-full object-cover transition-transform duration-500 motion-reduce:transition-none group-hover:scale-105"
-              />
-            ) : (
-              <div className="flex h-full items-center justify-center text-muted-foreground">
-                Photo coming soon
+    <div className="grid grid-cols-2 gap-3 sm:gap-6 lg:grid-cols-4">
+      {products.map((p) => {
+        const productName = p.name.replace(/^Sample /, "");
+        return (
+          <article
+            key={p.id}
+            className="product-card group flex h-full flex-col overflow-hidden rounded-xl border border-border bg-card"
+          >
+            <div className="relative aspect-square overflow-hidden bg-secondary">
+              {p.resolved_image_url ? (
+                <img
+                  src={p.resolved_image_url}
+                  alt={p.name}
+                  loading="lazy"
+                  width={600}
+                  height={600}
+                  className="h-full w-full object-cover transition-transform duration-500 motion-reduce:transition-none group-hover:scale-105"
+                />
+              ) : (
+                <div className="flex h-full flex-col items-center justify-center gap-3 px-3 text-center text-xs text-muted-foreground">
+                  <ShoppingBag className="h-7 w-7 text-primary/60" />
+                  Photo coming soon
+                </div>
+              )}
+              <div className="absolute inset-x-3 top-3 flex items-start justify-between gap-2">
+                {p.is_sample ? (
+                  <span className="rounded-full border border-border/60 bg-background/90 px-2.5 py-1 text-[9px] font-medium tracking-[0.12em] text-primary backdrop-blur-sm">
+                    SAMPLE
+                  </span>
+                ) : (
+                  <span />
+                )}
               </div>
-            )}
-            {p.is_sample && (
-              <span className="absolute left-3 top-3 rounded bg-background/90 px-2 py-1 text-[10px] text-primary">
-                SAMPLE
+              <span className="absolute bottom-3 right-3 rounded-full border border-border/60 bg-background/90 px-2.5 py-1 text-[9px] backdrop-blur-sm sm:text-[10px]">
+                {p.stock_quantity} in stock
               </span>
-            )}
-            <span className="absolute bottom-3 right-3 rounded bg-background/90 px-2 py-1 text-[10px]">
-              {p.stock_quantity} in stock
-            </span>
-          </div>
-          <p className="mt-4 text-[11px] uppercase text-muted-foreground">{p.category}</p>
-          <h3 className="mt-1 text-2xl leading-tight">{p.name.replace(/^Sample /, "")}</h3>
-          <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-muted-foreground">
-            {p.description}
-          </p>
-          <div className="mt-4 flex items-center justify-between gap-2">
-            <span className="font-semibold text-primary">{formatPrice(p.price)}</span>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => add(p)}
-              disabled={p.stock_quantity <= 0}
-            >
-              Add to order
-              <ArrowUpRight />
-            </Button>
-          </div>
-        </article>
-      ))}
+            </div>
+            <div className="flex flex-1 flex-col p-3 sm:p-5">
+              <p className="text-[9px] uppercase tracking-[0.14em] text-muted-foreground sm:text-[11px]">
+                {p.category}
+              </p>
+              <h3 className="mt-2 text-base leading-snug sm:text-xl">{productName}</h3>
+              <p className="mt-2 line-clamp-2 text-[10px] leading-relaxed text-muted-foreground sm:text-xs">
+                {p.description}
+              </p>
+              <div className="mt-auto pt-4">
+                <span className="block text-sm font-semibold text-primary sm:text-lg">
+                  {formatPrice(p.price)}
+                </span>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="mt-3 h-9 w-full justify-between rounded-lg px-3 text-[11px] group-hover:border-primary/60 sm:text-xs"
+                  onClick={() => add(p)}
+                  disabled={p.stock_quantity <= 0}
+                  aria-label={`Add ${productName} to order`}
+                >
+                  <span className="sm:hidden">Add</span>
+                  <span className="hidden sm:inline">Add to order</span>
+                  <ArrowUpRight />
+                </Button>
+              </div>
+            </div>
+          </article>
+        );
+      })}
     </div>
   );
 }

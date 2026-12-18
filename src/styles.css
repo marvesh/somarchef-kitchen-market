@@ -114,6 +114,11 @@
   --sidebar-accent-foreground: oklch(0.96 0.015 300);
   --sidebar-border: oklch(0.3613 0.1147 302);
   --sidebar-ring: oklch(0.7446 0.1108 300);
+  --gradient-hero: linear-gradient(90deg, color-mix(in oklab, var(--background) 96%, transparent) 0%, color-mix(in oklab, var(--background) 72%, transparent) 44%, color-mix(in oklab, var(--background) 18%, transparent) 100%);
+  --gradient-panel: linear-gradient(135deg, color-mix(in oklab, var(--card) 88%, transparent), color-mix(in oklab, var(--secondary) 58%, transparent));
+  --gradient-glow: radial-gradient(circle, color-mix(in oklab, var(--primary) 15%, transparent), transparent 70%);
+  --shadow-product: 0 16px 36px -28px color-mix(in oklab, var(--foreground) 38%, transparent);
+  --shadow-product-hover: 0 24px 50px -24px color-mix(in oklab, var(--primary) 34%, transparent);
 }
 
 .dark {
@@ -172,19 +177,44 @@
   }
 }
 
-.home-cover { height: min(620px, calc(100svh - 220px)); min-height: 470px; }
+.home-cover { height: min(660px, calc(100svh - 160px)); min-height: 540px; }
 .home-brand { font-family: var(--font-brand); }
+.home-cover-shade { background: var(--gradient-hero); }
+.home-glow {
+  position: absolute;
+  z-index: -5;
+  top: -10rem;
+  right: -8rem;
+  width: 30rem;
+  height: 30rem;
+  pointer-events: none;
+  background: var(--gradient-glow);
+}
 .home-cover > img { animation: home-photo-enter 1.2s ease-out both; }
-.home-entrance > * { animation: home-content-enter 800ms cubic-bezier(0.22, 1, 0.36, 1) both; }
-.home-entrance > :nth-child(2) { animation-delay: 100ms; }
-.home-entrance > :nth-child(3) { animation-delay: 200ms; }
-.home-entrance > :nth-child(4) { animation-delay: 300ms; }
-.home-entrance > :nth-child(5) { animation-delay: 400ms; }
-.home-actions a { transition: transform 200ms ease, background-color 200ms ease; }
+.home-entrance > * { animation: home-content-enter 700ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+.home-entrance > :nth-child(2) { animation-delay: 80ms; }
+.home-entrance > :nth-child(3) { animation-delay: 160ms; }
+.home-entrance > :nth-child(4) { animation-delay: 240ms; }
+.home-entrance > :nth-child(5) { animation-delay: 320ms; }
+.home-note { animation: home-content-enter 700ms 320ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+.hero-primary { box-shadow: 0 12px 30px -14px color-mix(in oklab, var(--primary) 60%, transparent); }
+.home-actions a { transition: transform 200ms ease, background-color 200ms ease, border-color 200ms ease; }
 .home-actions a:hover { transform: translateY(-3px); }
 .home-actions a:active { transform: translateY(0); }
 .home-actions a svg { transition: transform 200ms ease; }
 .home-actions a:hover svg { transform: translateX(4px); }
+.section-panel, .collection-intro { background: var(--gradient-panel); }
+.product-card {
+  box-shadow: var(--shadow-product);
+  transition: transform 240ms ease, border-color 240ms ease, box-shadow 240ms ease;
+}
+@media (hover: hover) {
+  .product-card:hover {
+    transform: translateY(-4px);
+    border-color: color-mix(in oklab, var(--primary) 60%, var(--border));
+    box-shadow: var(--shadow-product-hover);
+  }
+}
 @keyframes home-content-enter {
   from { opacity: 0; transform: translateX(-24px); }
   to { opacity: 1; transform: translateX(0); }
@@ -194,10 +224,15 @@
   to { opacity: 1; transform: scale(1); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .home-cover > img, .home-entrance > * { animation: none; }
-  .home-actions a, .home-actions a svg { transition: none; }
-  .home-actions a:hover, .home-actions a:hover svg { transform: none; }
+  .home-cover > img, .home-entrance > *, .home-note { animation: none; }
+  .home-actions a, .home-actions a svg, .product-card { transition: none; }
+  .home-actions a:hover, .home-actions a:hover svg, .product-card:hover { transform: none; }
 }
-@media (max-width: 639px) { .home-cover { height: 520px; min-height: 520px; } }
+@media (max-width: 639px) {
+  .home-cover { height: 580px; min-height: 580px; }
+  .home-cover-shade {
+    background: linear-gradient(90deg, color-mix(in oklab, var(--background) 94%, transparent), color-mix(in oklab, var(--background) 55%, transparent));
+  }
+}
 .google-button { background: var(--google-background); border: 1px solid var(--google-border); color: var(--google-foreground); gap: 10px; padding: 10px 12px; font-weight: 500; }
 :root, .dark { --google-background: #131314; --google-border: #8E918F; --google-foreground: #E3E3E3; }

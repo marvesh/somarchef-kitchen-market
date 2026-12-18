@@ -24,11 +24,5 @@
 
 - [x] Apply Montserrat across the store and dashboard.
 - [x] Add homepage entrance motion and a distinct serif Somarchef heading; verified on refresh, Home navigation, desktop, mobile, and reduced-motion settings.
-- [ ] Replace the implemented backend connections with the user's backend (waiting for connection instructions or files; preserve existing data meanwhile).
-
-## External backend connection
-- [ ] Connect public products without reading or modifying existing Cloud data.
-- [ ] Connect external admin/customer login and protected product, inventory, customer, order and receipt reads.
-- [ ] Send receipt orders through the external customer cart; use external bank details.
-- [ ] Verify live public reads, authorization, adapter tests, and mobile pages.
-- [ ] Verify real admin actions and a complete order with a backend test account (requires credentials).
+- [x] Undo the unfinished external backend connection and restore the existing store connections without changing data.
+- [x] Polish the storefront and product browsing UI while preserving the current design; verified on desktop, mobile, and reduced-motion settings.
