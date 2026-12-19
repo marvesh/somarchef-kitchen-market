@@ -1,97 +1,9 @@
-import { createContext, useContext, useEffect, useId, useState, type ReactNode } from "react";
-import { Link, useRouter } from "@tanstack/react-router";
-import { useQueryClient } from "@tanstack/react-query";
-import { ArrowUpRight, MapPin, ShoppingBag, UserRound, LogOut } from "lucide-react";
-import { toast } from "sonner";
-import { supabase } from "@/integrations/supabase/client";
+import { useId, type ReactNode } from "react";
+import { Link } from "@tanstack/react-router";
+import { MapPin } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { CartDrawer } from "@/components/CartDrawer";
-import { LOGO_URL, formatPrice, type CartItem, type Product } from "@/lib/store";
+import { LOGO_URL, formatPrice, type Product } from "@/lib/store";
 
-const ShopContext = createContext<{
-  email: string | null;
-  cart: CartItem[];
-  add: (p: Product) => void;
-  openCart: () => void;
-  clearCart: () => void;
-  signOut: () => Promise<void>;
-} | null>(null);
-export function useShop() {
-  const value = useContext(ShopContext);
-  if (!value) throw new Error("Missing shop provider");
-  return value;
-}
-export function ShopProvider({ children }: { children: ReactNode }) {
-  const [cart, setCart] = useState<CartItem[]>([]);
-  const [open, setOpen] = useState(false);
-  const [email, setEmail] = useState<string | null>(null);
-  const router = useRouter();
-  const queryClient = useQueryClient();
-  useEffect(() => {
-    supabase.auth.getUser().then(({ data }) => setEmail(data.user?.email ?? null));
-    const {
-      data: { subscription },
-    } = supabase.auth.onAuthStateChange((event, session) => {
-      if (event !== "SIGNED_IN" && event !== "SIGNED_OUT" && event !== "USER_UPDATED") return;
-      setEmail(session?.user.email ?? null);
-      router.invalidate();
-      if (event !== "SIGNED_OUT") queryClient.invalidateQueries();
-    });
-    return () => subscription.unsubscribe();
-  }, [router, queryClient]);
-  function add(product: Product) {
-    if (product.stock_quantity <= 0) return;
-    const existing = cart.find((i) => i.product.id === product.id);
-    if (existing && existing.quantity >= product.stock_quantity) {
-      toast.info("You have added all available stock.");
-      return;
-    }
-    setCart((prev) =>
-      existing
-        ? prev.map((i) => (i.product.id === product.id ? { ...i, quantity: i.quantity + 1 } : i))
-        : [...prev, { product, quantity: 1 }],
-    );
-    toast.success(`${product.name} added to your order.`);
-  }
-  async function signOut() {
-    await queryClient.cancelQueries();
-    queryClient.clear();
-    await supabase.auth.signOut();
-    await router.navigate({ to: "/", replace: true });
-  }
-  return (
-    <ShopContext.Provider
-      value={{
-        email,
-        cart,
-        add,
-        openCart: () => setOpen(true),
-        clearCart: () => setCart([]),
-        signOut,
-      }}
-    >
-      {children}
-      <CartDrawer
-        open={open}
-        onClose={() => setOpen(false)}
-        items={cart}
-        onUpdateQty={(id, delta) =>
-          setCart((prev) =>
-            prev
-              .map((i) =>
-                i.product.id === id
-                  ? { ...i, quantity: Math.min(i.product.stock_quantity, i.quantity + delta) }
-                  : i,
-              )
-              .filter((i) => i.quantity > 0),
-          )
-        }
-        onRemove={(id) => setCart((prev) => prev.filter((i) => i.product.id !== id))}
-        onClear={() => setCart([])}
-      />
-    </ShopContext.Provider>
-  );
-}
 export function SocialLinks() {
   return (
     <div className="flex items-center gap-1" aria-label="Social accounts">
@@ -189,7 +101,6 @@ function WhatsAppMark() {
 }
 
 export function ShopLayout({ children }: { children: ReactNode }) {
-  const { email, cart, openCart, signOut } = useShop();
   return (
     <div className="min-h-screen bg-background text-foreground">
       <div className="flex flex-col items-center justify-center gap-1 border-b border-border bg-secondary px-3 py-2 text-center text-[11px] text-secondary-foreground sm:flex-row sm:gap-4">
@@ -243,6 +154,7 @@ export function ShopLayout({ children }: { children: ReactNode }) {
             <div className="hidden md:block">
               <SocialLinks />
             </div>
+<<<<<<< Updated upstream
             {email && (
               <Button asChild variant="ghost" size="icon" title="My account">
                 <Link to="/account">
@@ -253,6 +165,10 @@ export function ShopLayout({ children }: { children: ReactNode }) {
             <Button onClick={openCart} size="sm" className="rounded-full px-4">
               <ShoppingBag />
               Order ({cart.reduce((n, i) => n + i.quantity, 0)})
+=======
+            <Button variant="outline" size="sm" disabled>
+              Ordering paused
+>>>>>>> Stashed changes
             </Button>
           </div>
         </div>
@@ -289,23 +205,16 @@ export function ShopLayout({ children }: { children: ReactNode }) {
           </div>
           <div className="sm:justify-self-end">
             <SocialLinks />
-            {email && (
-              <Button variant="ghost" size="sm" onClick={signOut}>
-                <LogOut />
-                Sign out
-              </Button>
-            )}
           </div>
         </div>
         <div className="border-t border-border px-4 py-4 text-center text-xs text-muted-foreground">
-          © {new Date().getFullYear()} Somarchef · Payment and delivery confirmed directly.
+          © {new Date().getFullYear()} Somarchef · Ordering is temporarily paused.
         </div>
       </footer>
     </div>
   );
 }
 export function ProductGrid({ products }: { products: Product[] }) {
-  const { add } = useShop();
   return (
     <div className="grid grid-cols-2 gap-3 sm:gap-6 lg:grid-cols-4">
       {products.map((p) => {
@@ -343,6 +252,7 @@ export function ProductGrid({ products }: { products: Product[] }) {
               <span className="absolute bottom-3 right-3 rounded-full border border-border/60 bg-background/90 px-2.5 py-1 text-[9px] backdrop-blur-sm sm:text-[10px]">
                 {p.stock_quantity} in stock
               </span>
+<<<<<<< Updated upstream
             </div>
             <div className="flex flex-1 flex-col p-3 sm:p-5">
               <p className="text-[9px] uppercase tracking-[0.14em] text-muted-foreground sm:text-[11px]">
@@ -373,6 +283,26 @@ export function ProductGrid({ products }: { products: Product[] }) {
           </article>
         );
       })}
+=======
+            )}
+            <span className="absolute bottom-3 right-3 rounded bg-background/90 px-2 py-1 text-[10px]">
+              {p.stock_quantity} in stock
+            </span>
+          </div>
+          <p className="mt-4 text-[11px] uppercase text-muted-foreground">{p.category}</p>
+          <h3 className="mt-1 text-2xl leading-tight">{p.name.replace(/^Sample /, "")}</h3>
+          <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-muted-foreground">
+            {p.description}
+          </p>
+          <div className="mt-4 flex items-center justify-between gap-2">
+            <span className="font-semibold text-primary">{formatPrice(p.price)}</span>
+            <Button size="sm" variant="outline" disabled>
+              Ordering paused
+            </Button>
+          </div>
+        </article>
+      ))}
+>>>>>>> Stashed changes
     </div>
   );
 }

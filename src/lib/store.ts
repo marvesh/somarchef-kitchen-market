@@ -11,41 +11,14 @@ export interface Product {
   created_at: string;
 }
 
-export interface CartItem {
-  product: Product;
-  quantity: number;
-}
-
-export type OrderStatus = "pending" | "confirmed" | "fulfilled" | "cancelled";
-
-export interface OrderItem {
-  id: string;
-  order_id: string;
-  product_id: string | null;
-  product_name: string;
-  unit_price: number;
-  quantity: number;
-}
-
-export interface OrderWithItems {
-  id: string;
-  customer_name: string;
-  customer_email: string;
-  customer_phone: string;
-  delivery_address: string;
-  notes: string;
-  receipt_path: string | null;
-  payment_method: string;
-  payment_reference: string;
-  delivery_city: string;
-  delivery_state: string;
-  status: OrderStatus;
-  total_amount: number;
-  created_at: string;
-  order_items: OrderItem[];
-}
-
-export const PRODUCT_CATEGORIES = ["Pans", "Pots", "Utensils", "Knives", "Bakeware", "Cookware"] as const;
+export const PRODUCT_CATEGORIES = [
+  "Pans",
+  "Pots",
+  "Utensils",
+  "Knives",
+  "Bakeware",
+  "Cookware",
+] as const;
 
 export const LOGO_URL = "/somarchef-logo.png";
 

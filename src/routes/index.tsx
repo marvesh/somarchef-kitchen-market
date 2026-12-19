@@ -2,7 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { ArrowRight, ChefHat, Heart, PackageCheck, ShieldCheck } from "lucide-react";
 import heroImage from "@/assets/kitchen-hero.webp";
-import { ShopLayout, ProductGrid, useShop } from "@/components/ShopLayout";
+import { ShopLayout, ProductGrid } from "@/components/ShopLayout";
 import { Button } from "@/components/ui/button";
 import { productsQueryOptions } from "@/lib/products-query";
 
@@ -30,9 +30,13 @@ export const Route = createFileRoute("/")({
 
 function Home() {
   const { data: products } = useSuspenseQuery(productsQueryOptions);
+<<<<<<< Updated upstream
   const { email } = useShop();
   const availableProducts = products.filter((product) => product.stock_quantity > 0);
 
+=======
+  const featuredProducts = products.filter((product) => product.stock_quantity > 0).slice(0, 4);
+>>>>>>> Stashed changes
   return (
     <ShopLayout>
       <section className="home-cover relative isolate overflow-hidden">
@@ -70,6 +74,7 @@ function Home() {
                 <ArrowRight />
               </Link>
             </Button>
+<<<<<<< Updated upstream
             <Button
               asChild
               variant="outline"
@@ -84,6 +89,11 @@ function Home() {
           <p className="mt-6 flex items-center gap-2 text-xs text-muted-foreground">
             <ShieldCheck className="h-4 w-4 text-primary" />
             Pay directly. Attach your receipt at checkout.
+=======
+          </div>
+          <p className="mt-5 text-xs text-muted-foreground">
+            Ordering is temporarily paused while secure customer access is prepared.
+>>>>>>> Stashed changes
           </p>
         </div>
         <div className="home-note absolute bottom-8 right-8 hidden w-48 rounded-xl border border-primary/25 bg-background/75 p-5 backdrop-blur-md lg:block">
@@ -148,6 +158,7 @@ function Home() {
               </Link>
             </Button>
           </div>
+<<<<<<< Updated upstream
           <ProductGrid products={availableProducts.slice(0, 4)} />
         </section>
 
@@ -188,6 +199,29 @@ function Home() {
               </div>
             ))}
           </div>
+=======
+          <Button asChild variant="link" className="px-0">
+            <Link to="/products">
+              View all
+              <ArrowRight />
+            </Link>
+          </Button>
+        </div>
+        {featuredProducts.length > 0 ? (
+          <ProductGrid products={featuredProducts} />
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            Our catalog is being updated. Please check back soon.
+          </p>
+        )}
+        <section className="mt-16 border-t border-border pt-10">
+          <p className="text-xs uppercase text-primary">Store update</p>
+          <h2 className="mt-3 text-4xl">Secure ordering is being prepared.</h2>
+          <p className="mt-4 max-w-2xl text-sm leading-relaxed text-muted-foreground">
+            Browse the catalog while customer sign-in, cart, and checkout are paused until secure
+            backend email verification is ready.
+          </p>
+>>>>>>> Stashed changes
         </section>
 
         <section className="mt-8 grid gap-8 rounded-2xl border border-border bg-secondary/35 p-6 sm:grid-cols-2 sm:p-10">

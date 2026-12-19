@@ -9,15 +9,13 @@ import {
   Store,
   LayoutDashboard,
   Package,
-  ClipboardList,
   Warehouse,
   Users,
   ArrowRight,
   CreditCard,
 } from "lucide-react";
 import { toast } from "sonner";
-import { supabase } from "@/integrations/supabase/client";
-import { formatPrice, LOGO_URL, type OrderStatus, type Product } from "@/lib/store";
+import { formatPrice, LOGO_URL, type Product } from "@/lib/store";
 import {
   demoPaymentDetails,
   emptyPaymentDetails,
@@ -27,26 +25,27 @@ import {
   type PaymentDetails,
 } from "@/lib/payment-details";
 import {
-  checkOwnerAccess,
-  deleteProduct,
+  clearAdminSession,
+  deleteBackendProduct,
   getAdminDashboardData,
-  updateOrderStatus,
-  updateProductStock,
-} from "@/lib/store.functions";
+  readAdminSession,
+  updateBackendProductStock,
+  type AdminSession,
+} from "@/lib/backend-admin";
 import { AdminProductForm } from "@/components/AdminProductForm";
-import { AdminReceiptButton } from "@/components/AdminReceiptButton";
 import { Button } from "@/components/ui/button";
 import { MAX_PRODUCTS, canAddProduct } from "@/lib/catalog-rules";
 
-type Tab = "overview" | "products" | "orders" | "inventory" | "customers" | "payments";
+type Tab = "overview" | "products" | "inventory" | "customers" | "payments";
 
 export const Route = createFileRoute("/_authenticated/admin")({
+  ssr: false,
   head: () => ({
     meta: [
       { title: "Admin Dashboard — Somarchef" },
       {
         name: "description",
-        content: "Manage Somarchef products, inventory, and customer order requests.",
+        content: "Manage Somarchef products, inventory, and customer information.",
       },
       { property: "og:title", content: "Admin Dashboard — Somarchef" },
       { property: "og:description", content: "Somarchef admin management dashboard." },
@@ -63,23 +62,33 @@ function AdminDashboardPage() {
   const [tab, setTab] = useState<Tab>("overview");
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [showAddForm, setShowAddForm] = useState(false);
+  const [session, setSession] = useState<AdminSession | null>(null);
+  const [sessionChecked, setSessionChecked] = useState(false);
 
-  const ownerQuery = useQuery({
-    queryKey: ["owner-access"],
-    queryFn: () => checkOwnerAccess(),
-  });
+  useEffect(() => {
+    const storedSession = readAdminSession();
+    setSession(storedSession);
+    setSessionChecked(true);
+    if (!storedSession) {
+      navigate({ to: "/auth", search: { mode: "admin" }, replace: true });
+    }
+  }, [navigate]);
 
   const dashboardQuery = useQuery({
     queryKey: ["admin-dashboard"],
-    queryFn: () => getAdminDashboardData(),
-    enabled: ownerQuery.data?.isOwner === true,
+    queryFn: () => {
+      if (!session) throw new Error("Admin sign-in is required.");
+      return getAdminDashboardData(session.accessToken);
+    },
+    enabled: session !== null,
   });
 
   async function handleSignOut() {
     await queryClient.cancelQueries();
     queryClient.clear();
-    await supabase.auth.signOut();
-    navigate({ to: "/auth", replace: true });
+    clearAdminSession();
+    setSession(null);
+    await navigate({ to: "/auth", search: { mode: "admin" }, replace: true });
   }
 
   async function refreshAll() {
@@ -87,7 +96,7 @@ function AdminDashboardPage() {
     await queryClient.invalidateQueries({ queryKey: ["public-products"] });
   }
 
-  if (ownerQuery.isLoading) {
+  if (!sessionChecked || !session) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-background text-sm text-muted-foreground">
         Checking admin access...
@@ -95,45 +104,15 @@ function AdminDashboardPage() {
     );
   }
 
-  if (!ownerQuery.data?.isOwner) {
-    return (
-      <div className="flex min-h-screen flex-col items-center justify-center bg-background px-4 text-center text-foreground">
-        <div className="max-w-md rounded-lg border border-border bg-card p-6">
-          <h1 className="text-3xl font-semibold text-primary">Admin Access Only</h1>
-          <p className="mt-2 text-sm text-muted-foreground">
-            Signed in as{" "}
-            <span className="text-foreground">{ownerQuery.data?.email ?? "unknown"}</span>. Only the
-            designated Somarchef admin account can open this dashboard.
-          </p>
-          <div className="mt-6 flex justify-center gap-3">
-            <Link
-              to="/"
-              className="rounded-md border border-border px-4 py-2 text-xs font-medium hover:bg-secondary"
-            >
-              Back to Store
-            </Link>
-            <button
-              type="button"
-              onClick={handleSignOut}
-              className="rounded-md bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground"
-            >
-              Sign Out
-            </button>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
+  const accessToken = session.accessToken;
   const products = dashboardQuery.data?.products ?? [];
-  const orders = dashboardQuery.data?.orders ?? [];
   const totalUnits = products.reduce((sum, p) => sum + p.stock_quantity, 0);
   const lowStock = products.filter((p) => p.stock_quantity <= 5);
-  const pendingOrders = orders.filter((o) => o.status === "pending");
+  const outOfStock = products.filter((p) => p.stock_quantity <= 0);
 
   async function handleDeleteProduct(id: string, name: string) {
     try {
-      await deleteProduct({ data: { id } });
+      await deleteBackendProduct(accessToken, id);
       toast.success(`Removed ${name}.`);
       await refreshAll();
     } catch (err) {
@@ -144,20 +123,10 @@ function AdminDashboardPage() {
   async function handleStockChange(id: string, nextStock: number) {
     if (nextStock < 0) return;
     try {
-      await updateProductStock({ data: { id, stock_quantity: nextStock } });
+      await updateBackendProductStock(accessToken, id, nextStock);
       await refreshAll();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Could not update stock.");
-    }
-  }
-
-  async function handleStatusChange(id: string, status: OrderStatus) {
-    try {
-      await updateOrderStatus({ data: { id, status } });
-      toast.success(`Order marked ${status}.`);
-      await refreshAll();
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Could not update order.");
     }
   }
 
@@ -169,7 +138,7 @@ function AdminDashboardPage() {
             <img src={LOGO_URL} alt="Somarchef" className="h-9 w-14 object-contain" />
             <div>
               <h1 className="text-2xl font-semibold text-primary">Somarchef Admin</h1>
-              <p className="text-xs text-muted-foreground">{ownerQuery.data.email}</p>
+              <p className="text-xs text-muted-foreground">{session.email}</p>
             </div>
           </div>
           <div className="flex items-center gap-2">
@@ -194,33 +163,30 @@ function AdminDashboardPage() {
           className="mx-auto flex max-w-6xl gap-1 overflow-x-auto px-4 sm:px-6"
           aria-label="Dashboard sections"
         >
-          {(["overview", "products", "orders", "inventory", "customers", "payments"] as Tab[]).map(
-            (t) => {
-              const Icon = {
-                overview: LayoutDashboard,
-                products: Package,
-                orders: ClipboardList,
-                inventory: Warehouse,
-                customers: Users,
-                payments: CreditCard,
-              }[t];
-              return (
-                <Button
-                  variant="ghost"
-                  key={t}
-                  type="button"
-                  onClick={() => setTab(t)}
-                  className={`h-12 rounded-none border-b-2 px-4 text-xs font-semibold transition-colors ${
-                    tab === t
-                      ? "border-primary text-primary"
-                      : "border-transparent text-muted-foreground hover:text-foreground"
-                  }`}
-                >
-                  <Icon /> <span className="capitalize">{t}</span>
-                </Button>
-              );
-            },
-          )}
+          {(["overview", "products", "inventory", "customers", "payments"] as Tab[]).map((t) => {
+            const Icon = {
+              overview: LayoutDashboard,
+              products: Package,
+              inventory: Warehouse,
+              customers: Users,
+              payments: CreditCard,
+            }[t];
+            return (
+              <Button
+                variant="ghost"
+                key={t}
+                type="button"
+                onClick={() => setTab(t)}
+                className={`h-12 rounded-none border-b-2 px-4 text-xs font-semibold transition-colors ${
+                  tab === t
+                    ? "border-primary text-primary"
+                    : "border-transparent text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                <Icon /> <span className="capitalize">{t}</span>
+              </Button>
+            );
+          })}
         </nav>
       </header>
 
@@ -242,8 +208,7 @@ function AdminDashboardPage() {
                 <p className="text-xs text-primary">YOUR STORE AT A GLANCE</p>
                 <h2 className="mt-2 text-4xl">Welcome back, Admin.</h2>
                 <p className="mt-2 text-sm text-muted-foreground">
-                  {pendingOrders.length} pending requests · {products.length} of {MAX_PRODUCTS}{" "}
-                  catalog spaces filled
+                  {products.length} of {MAX_PRODUCTS} catalog spaces filled
                 </p>
               </div>
               <Button variant="outline" onClick={() => setTab("products")}>
@@ -263,50 +228,23 @@ function AdminDashboardPage() {
                 <p className="mt-1 text-3xl font-semibold text-foreground">{totalUnits}</p>
               </div>
               <div className="rounded-lg border border-border bg-card p-4">
-                <p className="text-xs text-muted-foreground">Pending Order Requests</p>
-                <p className="mt-1 text-3xl font-semibold text-primary">{pendingOrders.length}</p>
-              </div>
-              <div className="rounded-lg border border-border bg-card p-4">
                 <p className="text-xs text-muted-foreground">Low Stock Items (≤5)</p>
                 <p className="mt-1 text-3xl font-semibold text-foreground">{lowStock.length}</p>
               </div>
-            </div>
-
-            <div className="border-t border-border pt-6">
-              <h2 className="text-2xl font-semibold">Recent Order Requests</h2>
-              {orders.length === 0 ? (
-                <p className="mt-3 text-sm text-muted-foreground">No order requests yet.</p>
-              ) : (
-                <div className="mt-4 divide-y divide-border">
-                  {orders.slice(0, 5).map((order) => (
-                    <div
-                      key={order.id}
-                      className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm"
-                    >
-                      <div>
-                        <p className="font-medium">{order.customer_name}</p>
-                        <p className="text-xs text-muted-foreground">
-                          {order.order_items.length} item(s) · {order.customer_phone}
-                        </p>
-                      </div>
-                      <div className="flex items-center gap-3">
-                        <span className="font-semibold text-primary">
-                          {formatPrice(order.total_amount)}
-                        </span>
-                        <span className="rounded bg-secondary px-2 py-0.5 text-xs capitalize">
-                          {order.status}
-                        </span>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
+              <div className="rounded-lg border border-border bg-card p-4">
+                <p className="text-xs text-muted-foreground">Out of Stock Items</p>
+                <p className="mt-1 text-3xl font-semibold text-foreground">{outOfStock.length}</p>
+              </div>
             </div>
           </div>
         )}
 
         {tab === "products" && (
           <div className="space-y-6">
+            <p role="note" className="rounded-md border border-border bg-secondary p-3 text-sm">
+              Product and inventory changes are saved to the backend catalog and appear in the
+              storefront.
+            </p>
             <div className="flex items-center justify-between">
               <div>
                 <h2 className="text-3xl font-semibold">Products</h2>
@@ -336,6 +274,7 @@ function AdminDashboardPage() {
 
             {(showAddForm || editingProduct) && (
               <AdminProductForm
+                accessToken={accessToken}
                 product={editingProduct}
                 onCancel={() => {
                   setShowAddForm(false);
@@ -407,89 +346,6 @@ function AdminDashboardPage() {
                 </div>
               ))}
             </div>
-          </div>
-        )}
-
-        {tab === "orders" && (
-          <div className="space-y-4">
-            <h2 className="text-3xl font-semibold">Order Requests</h2>
-            {orders.length === 0 ? (
-              <p className="text-sm text-muted-foreground">
-                No customer order requests have been submitted yet.
-              </p>
-            ) : (
-              orders.map((order) => (
-                <div
-                  key={order.id}
-                  className="rounded-lg border border-border bg-card p-5 space-y-3"
-                >
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div>
-                      <h3 className="text-xl font-semibold">{order.customer_name}</h3>
-                      <p className="text-xs text-muted-foreground">
-                        {order.customer_email} · {order.customer_phone}
-                      </p>
-                      <p className="mt-1 text-xs text-muted-foreground">
-                        Address:{" "}
-                        {[order.delivery_address, order.delivery_city, order.delivery_state]
-                          .filter(Boolean)
-                          .join(", ")}
-                      </p>
-                      {order.notes && (
-                        <p className="mt-1 text-xs text-muted-foreground">Notes: {order.notes}</p>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-3">
-                      <span className="text-lg font-semibold text-primary">
-                        {formatPrice(order.total_amount)}
-                      </span>
-                      <select
-                        value={order.status}
-                        onChange={(e) =>
-                          handleStatusChange(order.id, e.target.value as OrderStatus)
-                        }
-                        className="rounded-md border border-input bg-background px-2.5 py-1.5 text-xs capitalize"
-                      >
-                        <option value="pending">Pending</option>
-                        <option value="confirmed">Confirmed</option>
-                        <option value="fulfilled">Fulfilled</option>
-                        <option value="cancelled">Cancelled</option>
-                      </select>
-                    </div>
-                  </div>
-                  <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
-                    <div className="min-w-0 text-xs text-muted-foreground">
-                      <p>Payment method: {order.payment_method || "Not recorded"}</p>
-                      {order.payment_reference && (
-                        <p className="mt-1 break-words">Reference: {order.payment_reference}</p>
-                      )}
-                      <p className="mt-1">
-                        {order.status === "pending"
-                          ? "Receipt awaiting manual payment review"
-                          : "Order status: " + order.status}
-                      </p>
-                    </div>
-                    {order.receipt_path ? (
-                      <AdminReceiptButton orderId={order.id} path={order.receipt_path} />
-                    ) : (
-                      <span className="text-xs text-muted-foreground">
-                        Legacy order · no receipt attached
-                      </span>
-                    )}
-                  </div>
-                  <ul className="border-t border-border pt-2 text-xs text-muted-foreground space-y-1">
-                    {order.order_items.map((item) => (
-                      <li key={item.id} className="flex justify-between">
-                        <span>
-                          {item.quantity} × {item.product_name}
-                        </span>
-                        <span>{formatPrice(item.unit_price * item.quantity)}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              ))
-            )}
           </div>
         )}
 
@@ -574,17 +430,15 @@ function AdminDashboardPage() {
               <table className="w-full text-left text-sm">
                 <thead className="border-b border-border text-xs text-muted-foreground">
                   <tr>
-                    <th className="px-4 py-4">Name</th>
                     <th className="px-4 py-4">Email</th>
-                    <th className="px-4 py-4">Phone</th>
+                    <th className="px-4 py-4">Role</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
                   {dashboardQuery.data?.customers.map((customer) => (
                     <tr key={customer.id}>
-                      <td className="px-4 py-4">{customer.display_name || "Not provided"}</td>
                       <td className="px-4 py-4">{customer.email}</td>
-                      <td className="px-4 py-4">{customer.phone || "Not provided"}</td>
+                      <td className="px-4 py-4 capitalize">{customer.role}</td>
                     </tr>
                   ))}
                 </tbody>

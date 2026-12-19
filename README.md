@@ -1,9 +1,9 @@
 # Somarchef Kitchen Market
 
 It is a simple kitchen ware business called Somarchef. please kindly build an e-commerce but without paying through the application. It will have an admin dashboard where the owner can upload products in stock that will Have the following features
- Overview
+Overview
 
-Products: description, prices, pictures 
+Products: description, prices, pictures
 
 Orders
 
@@ -30,3 +30,14 @@ cd <repository-name>
 npm i
 npm run dev
 ```
+
+## Backend integration status
+
+The storefront catalog and admin product/inventory tools use the Somarchef API. Configure
+`VITE_BACKEND_API_URL` for browser requests and `BACKEND_API_URL` for server-rendered catalog
+requests; both default to the deployed Somarchef API. The live catalog currently returns no
+products.
+
+Admin sign-in uses the API's password login, and the admin token is kept in the current browser
+tab. Customer sign-in, cart, checkout, and order management remain paused until secure customer
+verification and order-management endpoints are available. See [BACKEND_HANDOFF.md](./BACKEND_HANDOFF.md).

@@ -13,8 +13,6 @@ import { useEffect, type ReactNode } from "react";
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { Toaster } from "@/components/ui/sonner";
-import { ShopProvider } from "@/components/ShopLayout";
-
 
 function NotFoundComponent() {
   return (
@@ -82,10 +80,17 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
       { title: "Somarchef — Kitchen Essentials" },
-      { name: "description", content: "Quality pans, pots, knives, and kitchen utensils from Somarchef. Browse in-stock cookware and submit your order request." },
+      {
+        name: "description",
+        content:
+          "Quality pans, pots, knives, and kitchen utensils from Somarchef. Browse the latest in-stock cookware.",
+      },
       { name: "author", content: "Somarchef" },
       { property: "og:title", content: "Somarchef — Kitchen Essentials" },
-      { property: "og:description", content: "Quality pans, pots, knives, and kitchen utensils from Somarchef." },
+      {
+        property: "og:description",
+        content: "Quality pans, pots, knives, and kitchen utensils from Somarchef.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
@@ -126,7 +131,7 @@ function RootComponent() {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <ShopProvider><Outlet /></ShopProvider>
+      <Outlet />
       <Toaster position="bottom-right" />
     </QueryClientProvider>
   );

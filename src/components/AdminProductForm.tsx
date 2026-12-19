@@ -1,46 +1,37 @@
 import { useState } from "react";
 import { Upload, X } from "lucide-react";
 import { toast } from "sonner";
-import { supabase } from "@/integrations/supabase/client";
 import { PRODUCT_CATEGORIES, type Product } from "@/lib/store";
-import { upsertProduct } from "@/lib/store.functions";
+import { upsertBackendProduct } from "@/lib/backend-admin";
 
 interface AdminProductFormProps {
+  accessToken: string;
   product?: Product | null;
   onSaved: () => void;
   onCancel: () => void;
 }
 
-export function AdminProductForm({ product, onSaved, onCancel }: AdminProductFormProps) {
+export function AdminProductForm({
+  accessToken,
+  product,
+  onSaved,
+  onCancel,
+}: AdminProductFormProps) {
   const [name, setName] = useState(product?.name ?? "");
   const [description, setDescription] = useState(product?.description ?? "");
   const [price, setPrice] = useState(product ? String(product.price) : "");
   const [stock, setStock] = useState(product ? String(product.stock_quantity) : "10");
   const [category, setCategory] = useState(product?.category ?? "Pans");
-  const [imageUrl, setImageUrl] = useState<string | null>(product?.image_url ?? null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(product?.resolved_image_url ?? null);
-  const [uploading, setUploading] = useState(false);
+  const [imageFile, setImageFile] = useState<File | null>(null);
   const [saving, setSaving] = useState(false);
 
-  async function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+  function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
-    setUploading(true);
-    try {
-      const ext = file.name.split(".").pop() || "jpg";
-      const path = `products/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
-      const { error } = await supabase.storage.from("product-images").upload(path, file, {
-        upsert: false,
-      });
-      if (error) throw error;
-      setImageUrl(`storage:${path}`);
-      setPreviewUrl(URL.createObjectURL(file));
-      toast.success("Photo uploaded.");
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Could not upload photo.");
-    } finally {
-      setUploading(false);
-    }
+    setImageFile(file);
+    setPreviewUrl(URL.createObjectURL(file));
+    toast.success("Photo ready to upload.");
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -57,17 +48,18 @@ export function AdminProductForm({ product, onSaved, onCancel }: AdminProductFor
     }
     setSaving(true);
     try {
-      await upsertProduct({
-        data: {
+      await upsertBackendProduct(
+        accessToken,
+        {
           ...(product?.id ? { id: product.id } : {}),
           name,
           description,
           price: parsedPrice,
           stock_quantity: parsedStock,
           category,
-          image_url: imageUrl,
         },
-      });
+        imageFile,
+      );
       toast.success(product ? "Product updated." : "Product added.");
       onSaved();
     } catch (err) {
@@ -83,14 +75,21 @@ export function AdminProductForm({ product, onSaved, onCancel }: AdminProductFor
         <h3 className="text-2xl font-semibold text-primary">
           {product ? "Edit Product" : "Add New Product"}
         </h3>
-        <button type="button" onClick={onCancel} aria-label="Close form" className="text-muted-foreground hover:text-foreground">
+        <button
+          type="button"
+          onClick={onCancel}
+          aria-label="Close form"
+          className="text-muted-foreground hover:text-foreground"
+        >
           <X className="h-5 w-5" />
         </button>
       </div>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div>
-          <label className="mb-1 block text-xs font-medium text-muted-foreground">Product Name *</label>
+          <label className="mb-1 block text-xs font-medium text-muted-foreground">
+            Product Name *
+          </label>
           <input
             type="text"
             required
@@ -108,12 +107,16 @@ export function AdminProductForm({ product, onSaved, onCancel }: AdminProductFor
             className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
           >
             {PRODUCT_CATEGORIES.map((cat) => (
-              <option key={cat} value={cat}>{cat}</option>
+              <option key={cat} value={cat}>
+                {cat}
+              </option>
             ))}
           </select>
         </div>
         <div>
-          <label className="mb-1 block text-xs font-medium text-muted-foreground">Price (USD) *</label>
+          <label className="mb-1 block text-xs font-medium text-muted-foreground">
+            Price (USD) *
+          </label>
           <input
             type="number"
             required
@@ -126,7 +129,9 @@ export function AdminProductForm({ product, onSaved, onCancel }: AdminProductFor
           />
         </div>
         <div>
-          <label className="mb-1 block text-xs font-medium text-muted-foreground">Stock Quantity *</label>
+          <label className="mb-1 block text-xs font-medium text-muted-foreground">
+            Stock Quantity *
+          </label>
           <input
             type="number"
             required
@@ -152,12 +157,16 @@ export function AdminProductForm({ product, onSaved, onCancel }: AdminProductFor
 
       <div className="flex flex-wrap items-center gap-4">
         {previewUrl && (
-          <img src={previewUrl} alt="Preview" className="h-16 w-20 rounded border border-border object-cover" />
+          <img
+            src={previewUrl}
+            alt="Preview"
+            className="h-16 w-20 rounded border border-border object-cover"
+          />
         )}
         <label className="inline-flex cursor-pointer items-center gap-2 rounded-md border border-border bg-secondary px-3.5 py-2 text-xs font-medium hover:bg-accent">
           <Upload className="h-4 w-4 text-primary" />
-          <span>{uploading ? "Uploading..." : "Upload Product Photo"}</span>
-          <input type="file" accept="image/*" onChange={handleFileChange} className="hidden" disabled={uploading} />
+          <span>{imageFile ? "Change Product Photo" : "Upload Product Photo"}</span>
+          <input type="file" accept="image/*" onChange={handleFileChange} className="hidden" />
         </label>
       </div>
 
@@ -171,7 +180,7 @@ export function AdminProductForm({ product, onSaved, onCancel }: AdminProductFor
         </button>
         <button
           type="submit"
-          disabled={saving || uploading}
+          disabled={saving}
           className="rounded-md bg-primary px-5 py-2 text-xs font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-50"
         >
           {saving ? "Saving..." : product ? "Save Changes" : "Add Product"}
