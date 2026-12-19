@@ -1,6 +1,6 @@
 import { useId, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
-import { MapPin } from "lucide-react";
+import { MapPin, ShoppingBag } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { LOGO_URL, formatPrice, type Product } from "@/lib/store";
 
@@ -138,6 +138,7 @@ export function ShopLayout({ children }: { children: ReactNode }) {
               { to: "/", label: "Home" },
               { to: "/products", label: "Product" },
               { to: "/about", label: "About" },
+              { to: "/account", label: "My account" },
             ].map((item) => (
               <Link
                 key={item.to}
@@ -154,21 +155,8 @@ export function ShopLayout({ children }: { children: ReactNode }) {
             <div className="hidden md:block">
               <SocialLinks />
             </div>
-<<<<<<< Updated upstream
-            {email && (
-              <Button asChild variant="ghost" size="icon" title="My account">
-                <Link to="/account">
-                  <UserRound />
-                </Link>
-              </Button>
-            )}
-            <Button onClick={openCart} size="sm" className="rounded-full px-4">
-              <ShoppingBag />
-              Order ({cart.reduce((n, i) => n + i.quantity, 0)})
-=======
             <Button variant="outline" size="sm" disabled>
               Ordering paused
->>>>>>> Stashed changes
             </Button>
           </div>
         </div>
@@ -252,7 +240,6 @@ export function ProductGrid({ products }: { products: Product[] }) {
               <span className="absolute bottom-3 right-3 rounded-full border border-border/60 bg-background/90 px-2.5 py-1 text-[9px] backdrop-blur-sm sm:text-[10px]">
                 {p.stock_quantity} in stock
               </span>
-<<<<<<< Updated upstream
             </div>
             <div className="flex flex-1 flex-col p-3 sm:p-5">
               <p className="text-[9px] uppercase tracking-[0.14em] text-muted-foreground sm:text-[11px]">
@@ -269,40 +256,16 @@ export function ProductGrid({ products }: { products: Product[] }) {
                 <Button
                   size="sm"
                   variant="outline"
-                  className="mt-3 h-9 w-full justify-between rounded-lg px-3 text-[11px] group-hover:border-primary/60 sm:text-xs"
-                  onClick={() => add(p)}
-                  disabled={p.stock_quantity <= 0}
-                  aria-label={`Add ${productName} to order`}
+                  className="mt-3 h-9 w-full justify-between rounded-lg px-3 text-[11px] sm:text-xs"
+                  disabled
                 >
-                  <span className="sm:hidden">Add</span>
-                  <span className="hidden sm:inline">Add to order</span>
-                  <ArrowUpRight />
+                  Ordering paused
                 </Button>
               </div>
             </div>
           </article>
         );
       })}
-=======
-            )}
-            <span className="absolute bottom-3 right-3 rounded bg-background/90 px-2 py-1 text-[10px]">
-              {p.stock_quantity} in stock
-            </span>
-          </div>
-          <p className="mt-4 text-[11px] uppercase text-muted-foreground">{p.category}</p>
-          <h3 className="mt-1 text-2xl leading-tight">{p.name.replace(/^Sample /, "")}</h3>
-          <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-muted-foreground">
-            {p.description}
-          </p>
-          <div className="mt-4 flex items-center justify-between gap-2">
-            <span className="font-semibold text-primary">{formatPrice(p.price)}</span>
-            <Button size="sm" variant="outline" disabled>
-              Ordering paused
-            </Button>
-          </div>
-        </article>
-      ))}
->>>>>>> Stashed changes
     </div>
   );
 }

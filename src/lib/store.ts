@@ -23,8 +23,8 @@ export const PRODUCT_CATEGORIES = [
 export const LOGO_URL = "/somarchef-logo.png";
 
 export function formatPrice(amount: number): string {
-  return new Intl.NumberFormat("en-US", {
+  return new Intl.NumberFormat("en-NG", {
     style: "currency",
-    currency: "USD",
+    currency: "NGN",
   }).format(amount);
 }

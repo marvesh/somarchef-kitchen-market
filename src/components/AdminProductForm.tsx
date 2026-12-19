@@ -115,7 +115,7 @@ export function AdminProductForm({
         </div>
         <div>
           <label className="mb-1 block text-xs font-medium text-muted-foreground">
-            Price (USD) *
+            Price (NGN) *
           </label>
           <input
             type="number"

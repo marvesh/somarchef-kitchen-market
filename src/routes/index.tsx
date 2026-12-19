@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useSuspenseQuery } from "@tanstack/react-query";
-import { ArrowRight, ChefHat, Heart, PackageCheck, ShieldCheck } from "lucide-react";
+import { ArrowRight, ChefHat, Heart, PackageCheck } from "lucide-react";
 import heroImage from "@/assets/kitchen-hero.webp";
 import { ShopLayout, ProductGrid } from "@/components/ShopLayout";
 import { Button } from "@/components/ui/button";
@@ -30,13 +30,8 @@ export const Route = createFileRoute("/")({
 
 function Home() {
   const { data: products } = useSuspenseQuery(productsQueryOptions);
-<<<<<<< Updated upstream
-  const { email } = useShop();
   const availableProducts = products.filter((product) => product.stock_quantity > 0);
-
-=======
   const featuredProducts = products.filter((product) => product.stock_quantity > 0).slice(0, 4);
->>>>>>> Stashed changes
   return (
     <ShopLayout>
       <section className="home-cover relative isolate overflow-hidden">
@@ -74,26 +69,9 @@ function Home() {
                 <ArrowRight />
               </Link>
             </Button>
-<<<<<<< Updated upstream
-            <Button
-              asChild
-              variant="outline"
-              size="lg"
-              className="h-12 rounded-full border-primary/40 bg-background/30 px-6 backdrop-blur-sm hover:bg-accent"
-            >
-              <Link to={email ? "/account" : "/auth"} search={{ mode: "customer" }}>
-                {email ? "My account" : "Sign in"}
-              </Link>
-            </Button>
-          </div>
-          <p className="mt-6 flex items-center gap-2 text-xs text-muted-foreground">
-            <ShieldCheck className="h-4 w-4 text-primary" />
-            Pay directly. Attach your receipt at checkout.
-=======
           </div>
           <p className="mt-5 text-xs text-muted-foreground">
             Ordering is temporarily paused while secure customer access is prepared.
->>>>>>> Stashed changes
           </p>
         </div>
         <div className="home-note absolute bottom-8 right-8 hidden w-48 rounded-xl border border-primary/25 bg-background/75 p-5 backdrop-blur-md lg:block">
@@ -158,70 +136,24 @@ function Home() {
               </Link>
             </Button>
           </div>
-<<<<<<< Updated upstream
-          <ProductGrid products={availableProducts.slice(0, 4)} />
+          {featuredProducts.length > 0 ? (
+            <ProductGrid products={featuredProducts} />
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              Our catalog is being updated. Please check back soon.
+            </p>
+          )}
         </section>
 
         <section className="section-panel mt-20 rounded-2xl border border-border p-5 sm:p-10">
           <div className="max-w-2xl">
-            <p className="text-[11px] uppercase tracking-[0.18em] text-primary">
-              How ordering works
+            <p className="text-[11px] uppercase tracking-[0.18em] text-primary">Store update</p>
+            <h2 className="mt-3 text-3xl sm:text-4xl">Secure ordering is being prepared.</h2>
+            <p className="mt-4 text-sm leading-relaxed text-muted-foreground">
+              Browse the catalog while customer sign-in, cart, and checkout are paused until secure
+              customer access is available.
             </p>
-            <h2 className="mt-3 text-3xl sm:text-4xl">Simple, personal, no card needed.</h2>
           </div>
-          <div className="mt-8 grid gap-4 sm:grid-cols-3">
-            {[
-              {
-                number: "01",
-                title: "Choose your essentials",
-                text: "Add your kitchen favourites and continue to checkout.",
-              },
-              {
-                number: "02",
-                title: "Pay directly",
-                text: "Use Somarchef's external payment details. No card is charged on this site.",
-              },
-              {
-                number: "03",
-                title: "Attach your receipt",
-                text: "Send your receipt and delivery details. Our admin checks payment and confirms your order.",
-              },
-            ].map((step) => (
-              <div
-                key={step.number}
-                className="rounded-xl border border-border/70 bg-background/40 p-5 sm:p-6"
-              >
-                <span className="flex h-9 w-9 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground">
-                  {step.number}
-                </span>
-                <h3 className="mt-5 text-xl sm:text-2xl">{step.title}</h3>
-                <p className="mt-3 text-sm leading-relaxed text-muted-foreground">{step.text}</p>
-              </div>
-            ))}
-          </div>
-=======
-          <Button asChild variant="link" className="px-0">
-            <Link to="/products">
-              View all
-              <ArrowRight />
-            </Link>
-          </Button>
-        </div>
-        {featuredProducts.length > 0 ? (
-          <ProductGrid products={featuredProducts} />
-        ) : (
-          <p className="text-sm text-muted-foreground">
-            Our catalog is being updated. Please check back soon.
-          </p>
-        )}
-        <section className="mt-16 border-t border-border pt-10">
-          <p className="text-xs uppercase text-primary">Store update</p>
-          <h2 className="mt-3 text-4xl">Secure ordering is being prepared.</h2>
-          <p className="mt-4 max-w-2xl text-sm leading-relaxed text-muted-foreground">
-            Browse the catalog while customer sign-in, cart, and checkout are paused until secure
-            backend email verification is ready.
-          </p>
->>>>>>> Stashed changes
         </section>
 
         <section className="mt-8 grid gap-8 rounded-2xl border border-border bg-secondary/35 p-6 sm:grid-cols-2 sm:p-10">

@@ -6,10 +6,7 @@ import { ShopLayout, ProductGrid } from "@/components/ShopLayout";
 import { Button } from "@/components/ui/button";
 import { productsQueryOptions } from "@/lib/products-query";
 import { PRODUCT_CATEGORIES } from "@/lib/store";
-<<<<<<< Updated upstream
 
-=======
->>>>>>> Stashed changes
 export const Route = createFileRoute("/products")({
   head: () => ({
     meta: [
@@ -19,14 +16,10 @@ export const Route = createFileRoute("/products")({
         content: "Shop Somarchef's in-stock pans, pots, utensils, knives, bakeware, and cookware.",
       },
       { property: "og:title", content: "In-Stock Products — Somarchef" },
-<<<<<<< Updated upstream
-      { property: "og:description", content: "Discover the complete Somarchef kitchen collection." },
-=======
       {
         property: "og:description",
         content: "Discover the complete Somarchef kitchen collection.",
       },
->>>>>>> Stashed changes
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
@@ -34,16 +27,13 @@ export const Route = createFileRoute("/products")({
   loader: ({ context }) => context.queryClient.ensureQueryData(productsQueryOptions),
   component: Products,
 });
-<<<<<<< Updated upstream
 
-=======
->>>>>>> Stashed changes
 function Products() {
   const { data } = useSuspenseQuery(productsQueryOptions);
   const [category, setCategory] = useState("All");
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState("featured");
-<<<<<<< Updated upstream
+  const inStockProducts = data.filter((product) => product.stock_quantity > 0);
   const products = data
     .filter(
       (product) =>
@@ -123,11 +113,25 @@ function Products() {
             <span className="font-semibold text-foreground">{products.length}</span> in-stock{" "}
             {products.length === 1 ? "product" : "products"}
           </p>
-          <p>Sample products and prices are for preview only.</p>
+          <p>Prices reflect the current catalog.</p>
         </div>
 
         {products.length ? (
           <ProductGrid products={products} />
+        ) : data.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-border px-5 py-20 text-center">
+            <Search className="mx-auto h-7 w-7 text-primary" />
+            <h2 className="mt-4 text-2xl">Our catalog is being updated</h2>
+            <p className="mt-2 text-sm text-muted-foreground">Please check back soon.</p>
+          </div>
+        ) : inStockProducts.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-border px-5 py-20 text-center">
+            <Search className="mx-auto h-7 w-7 text-primary" />
+            <h2 className="mt-4 text-2xl">No products in stock</h2>
+            <p className="mt-2 text-sm text-muted-foreground">
+              Please check back soon for available products.
+            </p>
+          </div>
         ) : (
           <div className="rounded-xl border border-dashed border-border px-5 py-20 text-center">
             <Search className="mx-auto h-7 w-7 text-primary" />
@@ -136,73 +140,6 @@ function Products() {
               Try another search or choose a different category.
             </p>
           </div>
-=======
-  const inStockProducts = data.filter((product) => product.stock_quantity > 0);
-  const products = inStockProducts
-    .filter(
-      (p) =>
-        (category === "All" || category === p.category) &&
-        `${p.name} ${p.description}`.toLowerCase().includes(search.toLowerCase()),
-    )
-    .sort((a, b) => (sort === "low" ? a.price - b.price : sort === "high" ? b.price - a.price : 0));
-  return (
-    <ShopLayout>
-      <main className="mx-auto max-w-7xl px-4 py-12 sm:px-8">
-        <p className="text-xs uppercase text-primary">Find your kitchen favourites</p>
-        <h1 className="mt-3 text-5xl sm:text-6xl">The Somarchef Collection</h1>
-        <p className="mt-4 text-sm text-muted-foreground">
-          Pots, pans, and all the little things that bring a kitchen to life.
-        </p>
-        <div className="my-8 flex flex-wrap items-center justify-between gap-4 border-y border-border py-5">
-          <div className="flex flex-wrap gap-2">
-            {["All", ...PRODUCT_CATEGORIES].map((c) => (
-              <Button
-                key={c}
-                size="sm"
-                variant={category === c ? "default" : "ghost"}
-                onClick={() => setCategory(c)}
-              >
-                {c}
-              </Button>
-            ))}
-          </div>
-          <div className="flex flex-wrap gap-3">
-            <label className="flex items-center gap-2 rounded-md border border-input px-3">
-              <Search className="h-4 w-4 text-muted-foreground" />
-              <input
-                aria-label="Search products"
-                placeholder="Search products"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                className="w-36 bg-transparent py-2 text-sm outline-none"
-              />
-            </label>
-            <select
-              aria-label="Sort products"
-              value={sort}
-              onChange={(e) => setSort(e.target.value)}
-              className="rounded-md border border-input bg-background px-3 text-sm"
-            >
-              <option value="featured">Featured</option>
-              <option value="low">Price: low to high</option>
-              <option value="high">Price: high to low</option>
-            </select>
-          </div>
-        </div>
-        <p className="mb-6 text-xs text-muted-foreground">{products.length} in-stock products.</p>
-        {products.length ? (
-          <ProductGrid products={products} />
-        ) : data.length === 0 ? (
-          <p className="py-16 text-center text-muted-foreground">
-            Our catalog is being updated. Please check back soon.
-          </p>
-        ) : inStockProducts.length === 0 ? (
-          <p className="py-16 text-center text-muted-foreground">
-            No products are currently in stock.
-          </p>
-        ) : (
-          <p className="py-16 text-center text-muted-foreground">No products match your search.</p>
->>>>>>> Stashed changes
         )}
       </main>
     </ShopLayout>
